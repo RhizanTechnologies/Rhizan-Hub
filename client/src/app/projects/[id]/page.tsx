@@ -332,6 +332,8 @@ export default function ProjectDetailPage() {
     e.preventDefault();
     if (!project || !taskTitle.trim()) return;
 
+    const isCurrentDev = project.developmentPhase !== 'NON_DEVELOPMENT' && project.hasDevelopmentPhase !== false;
+
     try {
       setSavingTask(true);
       const newTask = await apiFetch<Task>('/tasks', {
@@ -340,10 +342,10 @@ export default function ProjectDetailPage() {
           title: taskTitle.trim(),
           description: taskDescription.trim(),
           project: project._id,
-          priority: taskPriority,
+          priority: isCurrentDev ? taskPriority : undefined,
           assignedTo: taskAssignedToId || undefined,
-          dueDate: taskDueDate ? new Date(taskDueDate).toISOString() : undefined,
-          estimatedHours: parseFloat(taskEstHours) || 2,
+          dueDate: isCurrentDev && taskDueDate ? new Date(taskDueDate).toISOString() : undefined,
+          estimatedHours: isCurrentDev ? parseFloat(taskEstHours) || 2 : 0,
           subtasks: taskSubtasks.map((s) => ({ title: s, completed: false })),
           status: 'TODO',
         }),
@@ -390,7 +392,9 @@ export default function ProjectDetailPage() {
 
   const handleUpdateTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingTask || !editTaskTitle.trim()) return;
+    if (!editingTask || !editTaskTitle.trim() || !project) return;
+
+    const isCurrentDev = project.developmentPhase !== 'NON_DEVELOPMENT' && project.hasDevelopmentPhase !== false;
 
     try {
       setSavingEditTask(true);
@@ -398,9 +402,9 @@ export default function ProjectDetailPage() {
         title: editTaskTitle.trim(),
         description: editTaskDescription.trim(),
         assignedTo: editTaskAssignedToId || null,
-        dueDate: editTaskDueDate ? new Date(editTaskDueDate).toISOString() : null,
-        priority: editTaskPriority,
-        estimatedHours: parseFloat(editTaskEstHours) || 0,
+        dueDate: isCurrentDev && editTaskDueDate ? new Date(editTaskDueDate).toISOString() : null,
+        priority: isCurrentDev ? editTaskPriority : null,
+        estimatedHours: isCurrentDev ? parseFloat(editTaskEstHours) || 0 : 0,
       };
 
       const updated = await apiFetch<Task>(`/tasks/${editingTask._id}`, {
@@ -1403,19 +1407,20 @@ export default function ProjectDetailPage() {
 
         {/* Two-Column Layout: Left (Links & Team) - Right (Roadmap/Tasks) */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* LEFT COLUMN: Resource Links & Assigned Developers (Dev ONLY) */}
-          {isDev && (
-            <div className="space-y-6">
-            {/* Resource & Requirement Links (SRS, Figma, GitHub, Live) */}
+          {/* LEFT COLUMN: Resource Links (All) & Assigned Developers (Dev ONLY) */}
+          <div className="space-y-6">
+            {/* Resource & Requirement Links */}
             <div className="p-5 rounded-2xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] space-y-4 shadow-sm">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="font-heading text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                     <LinkIcon className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    Resource & Requirement Links
+                    {isDev ? "Resource & Requirement Links" : "Resource & Project Links"}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
-                    SRS document, Figma mockups, GitHub, and staging links.
+                    {isDev
+                      ? "SRS document, Figma mockups, GitHub, and staging links."
+                      : "Meeting notes, Google Docs, Figma, Drive, or external links."}
                   </p>
                 </div>
                 <button
@@ -1538,84 +1543,87 @@ export default function ProjectDetailPage() {
                   ))
                 ) : (
                   <p className="text-xs text-slate-500 dark:text-neutral-500 italic p-4 text-center bg-slate-50 dark:bg-[#101724] rounded-xl border border-dashed border-slate-200 dark:border-[#1e2a3c]">
-                    No links added yet. Add SRS documents, GitHub, or Figma links above.
+                    {isDev
+                      ? "No links added yet. Add SRS documents, GitHub, or Figma links above."
+                      : "No links added yet. Click 'Add Link' above to attach notes, docs, or files."}
                   </p>
                 )}
               </div>
             </div>
 
-            {/* Assigned Developers / Team Members */}
-            <div className="p-5 rounded-2xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] space-y-4 shadow-sm">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-heading text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <Users className="w-4 h-4 text-teal-600 dark:text-teal-400" />
-                    Assigned Developers ({assignedDevs.length})
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
-                    Team members responsible for this project.
-                  </p>
+            {/* Assigned Developers / Team Members (Dev ONLY) */}
+            {isDev && (
+              <div className="p-5 rounded-2xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] space-y-4 shadow-sm">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="font-heading text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <Users className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                      Assigned Developers ({assignedDevs.length})
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-neutral-400 mt-0.5">
+                      Team members responsible for this project.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditModalOpen(true)}
+                    className="text-xs text-teal-600 dark:text-teal-400 hover:underline font-semibold"
+                  >
+                    Manage
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsEditModalOpen(true)}
-                  className="text-xs text-teal-600 dark:text-teal-400 hover:underline font-semibold"
-                >
-                  Manage
-                </button>
-              </div>
 
-              <div className="space-y-2">
-                {assignedDevs.map((dev: any, idx) => {
-                  const isLead = (project.lead?._id || project.lead?.id) === (dev._id || dev.id);
-                  return (
-                    <div
-                      key={dev._id || idx}
-                      className={`p-3.5 rounded-2xl border flex items-start gap-3 transition ${
-                        isLead
-                          ? 'bg-amber-500/5 dark:bg-[#1a2436] border-amber-500/30 shadow-xs'
-                          : 'bg-slate-50 dark:bg-[#101724] border-slate-200 dark:border-[#1e2a3c]'
-                      }`}
-                    >
-                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
-                        isLead
-                          ? 'bg-gradient-to-tr from-amber-500 to-amber-300 text-black font-extrabold shadow-sm'
-                          : 'bg-gradient-to-tr from-teal-500 to-emerald-600 text-white'
-                      }`}>
-                        {dev.name?.charAt(0) || 'U'}
-                      </div>
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{dev.name}</span>
-                          {isLead && (
-                            <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
-                              Project Lead
-                            </span>
+                <div className="space-y-2">
+                  {assignedDevs.map((dev: any, idx) => {
+                    const isLead = (project.lead?._id || project.lead?.id) === (dev._id || dev.id);
+                    return (
+                      <div
+                        key={dev._id || idx}
+                        className={`p-3.5 rounded-2xl border flex items-start gap-3 transition ${
+                          isLead
+                            ? 'bg-amber-500/5 dark:bg-[#1a2436] border-amber-500/30 shadow-xs'
+                            : 'bg-slate-50 dark:bg-[#101724] border-slate-200 dark:border-[#1e2a3c]'
+                        }`}
+                      >
+                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
+                          isLead
+                            ? 'bg-gradient-to-tr from-amber-500 to-amber-300 text-black font-extrabold shadow-sm'
+                            : 'bg-gradient-to-tr from-teal-500 to-emerald-600 text-white'
+                        }`}>
+                          {dev.name?.charAt(0) || 'U'}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">{dev.name}</span>
+                            {isLead && (
+                              <span className="text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 whitespace-nowrap shrink-0">
+                                Project Lead
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-teal-600 dark:text-teal-400 font-medium truncate">
+                            {dev.title || 'Developer'}
+                          </div>
+                          {dev.email && (
+                            <div className="text-[11px] text-slate-500 dark:text-neutral-400 font-mono truncate pt-0.5" title={dev.email}>
+                              {dev.email}
+                            </div>
                           )}
                         </div>
-                        <div className="text-[11px] text-teal-600 dark:text-teal-400 font-medium truncate">
-                          {dev.title || 'Developer'}
-                        </div>
-                        {dev.email && (
-                          <div className="text-[11px] text-slate-500 dark:text-neutral-400 font-mono truncate pt-0.5" title={dev.email}>
-                            {dev.email}
-                          </div>
-                        )}
                       </div>
-                    </div>
-                  );
-                })}
-                {assignedDevs.length === 0 && (
-                  <p className="text-xs text-slate-500 dark:text-neutral-500 italic p-3 text-center">No developers assigned yet.</p>
-                )}
+                    );
+                  })}
+                  {assignedDevs.length === 0 && (
+                    <p className="text-xs text-slate-500 dark:text-neutral-500 italic p-3 text-center">No developers assigned yet.</p>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
-          )}
 
           {/* RIGHT COLUMN: Milestones & Deliverables Roadmap OR Tasks */}
-          <div className={isDev ? "lg:col-span-2 space-y-4" : "col-span-1 lg:col-span-3 space-y-4"}>
-            {activeTab === 'MILESTONES' ? (
+          <div className="lg:col-span-2 space-y-4">
+            {isDev && activeTab === 'MILESTONES' ? (
               <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] space-y-6 shadow-xl">
                 {/* Header & Stats */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2082,7 +2090,7 @@ export default function ProjectDetailPage() {
                                   <span>Assigned: <strong className="text-slate-900 dark:text-white">{t.assignedTo.name}</strong></span>
                                 </span>
                               )}
-                              {t.dueDate && (
+                              {isDev && t.dueDate && (
                                 <span className="flex items-center gap-1 font-mono text-slate-500 dark:text-slate-400">
                                   <Calendar className="w-3 h-3 text-slate-400 dark:text-slate-500" />
                                   <span>Due: {new Date(t.dueDate).toLocaleDateString()}</span>
@@ -2098,7 +2106,7 @@ export default function ProjectDetailPage() {
                               ✓ {t.subtasks.filter((s) => s.completed).length}/{t.subtasks.length} subtasks
                             </span>
                           )}
-                          <PriorityBadge priority={t.priority} />
+                          {isDev && <PriorityBadge priority={t.priority} />}
                           <CustomSelect
                             value={t.status}
                             onChange={(val) => handleTaskStatusChange(t._id, val as TaskStatus)}
@@ -2426,7 +2434,11 @@ export default function ProjectDetailPage() {
               required
               value={taskTitle}
               onChange={(e) => setTaskTitle(e.target.value)}
-              placeholder="e.g. Implement JWT authentication & ERP backend APIs"
+              placeholder={
+                isDev
+                  ? "e.g. Implement JWT authentication & ERP backend APIs"
+                  : "e.g. Schedule client call, review draft deck, prepare research notes..."
+              }
               className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 focus:outline-none focus:border-teal-500"
             />
           </div>
@@ -2442,7 +2454,11 @@ export default function ProjectDetailPage() {
                 e.target.style.height = 'auto';
                 e.target.style.height = `${Math.max(68, e.target.scrollHeight)}px`;
               }}
-              placeholder="Provide details, deliverables, or acceptance criteria..."
+              placeholder={
+                isDev
+                  ? "Provide details, deliverables, or acceptance criteria..."
+                  : "Meeting agenda, discussion points, action items, or research notes..."
+              }
               className="w-full px-3 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 focus:outline-none focus:border-teal-500 resize-none leading-relaxed overflow-hidden transition-[height] duration-75"
             />
           </div>
@@ -2474,45 +2490,48 @@ export default function ProjectDetailPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
-              <input
-                type="date"
-                value={taskDueDate}
-                onChange={(e) => setTaskDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-teal-500 min-w-0"
-              />
-            </div>
+          {/* Development Phase ONLY: Due Date, Priority, Est. Hours */}
+          {isDev && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
+                <input
+                  type="date"
+                  value={taskDueDate}
+                  onChange={(e) => setTaskDueDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-teal-500 min-w-0"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
-              <CustomSelect
-                value={taskPriority}
-                onChange={(val) => setTaskPriority(val as any)}
-                options={[
-                  { value: 'LOW', label: '🟢 Low' },
-                  { value: 'MEDIUM', label: '🟡 Medium' },
-                  { value: 'HIGH', label: '🟠 High' },
-                  { value: 'URGENT', label: '🔴 Urgent' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
+                <CustomSelect
+                  value={taskPriority}
+                  onChange={(val) => setTaskPriority(val as any)}
+                  options={[
+                    { value: 'LOW', label: '🟢 Low' },
+                    { value: 'MEDIUM', label: '🟡 Medium' },
+                    { value: 'HIGH', label: '🟠 High' },
+                    { value: 'URGENT', label: '🔴 Urgent' },
+                  ]}
+                  size="md"
+                  className="w-full"
+                />
+              </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
-              <input
-                type="number"
-                min="0.5"
-                step="0.5"
-                value={taskEstHours}
-                onChange={(e) => setTaskEstHours(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-teal-500"
-              />
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
+                <input
+                  type="number"
+                  min="0.5"
+                  step="0.5"
+                  value={taskEstHours}
+                  onChange={(e) => setTaskEstHours(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white outline-none focus:border-teal-500"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Subtasks Checklist Builder */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] space-y-2.5">
@@ -2598,11 +2617,16 @@ export default function ProjectDetailPage() {
             {/* Header info bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
               <div className="flex items-center gap-2">
-                <PriorityBadge priority={selectedTask.priority} />
-                {selectedTask.dueDate && (
+                {isDev && <PriorityBadge priority={selectedTask.priority} />}
+                {isDev && selectedTask.dueDate && (
                   <span className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-1 font-mono">
                     <Calendar className="w-3.5 h-3.5 text-teal-500 dark:text-teal-400" />
                     {new Date(selectedTask.dueDate).toLocaleDateString()}
+                  </span>
+                )}
+                {!isDev && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                    Initiative Task
                   </span>
                 )}
               </div>
@@ -2922,45 +2946,48 @@ export default function ProjectDetailPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
-                <input
-                  type="date"
-                  value={editTaskDueDate}
-                  onChange={(e) => setEditTaskDueDate(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
-                />
-              </div>
+            {/* Development Phase ONLY: Due Date, Priority, Est. Hours */}
+            {isDev && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    value={editTaskDueDate}
+                    onChange={(e) => setEditTaskDueDate(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
-                <CustomSelect
-                  value={editTaskPriority}
-                  onChange={(val) => setEditTaskPriority(val as any)}
-                  options={[
-                    { value: 'LOW', label: '🟢 Low' },
-                    { value: 'MEDIUM', label: '🟡 Medium' },
-                    { value: 'HIGH', label: '🟠 High' },
-                    { value: 'URGENT', label: '🔴 Urgent' },
-                  ]}
-                  size="md"
-                  className="w-full"
-                />
-              </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
+                  <CustomSelect
+                    value={editTaskPriority}
+                    onChange={(val) => setEditTaskPriority(val as any)}
+                    options={[
+                      { value: 'LOW', label: '🟢 Low' },
+                      { value: 'MEDIUM', label: '🟡 Medium' },
+                      { value: 'HIGH', label: '🟠 High' },
+                      { value: 'URGENT', label: '🔴 Urgent' },
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
-                <input
-                  type="number"
-                  min="0.5"
-                  step="0.5"
-                  value={editTaskEstHours}
-                  onChange={(e) => setEditTaskEstHours(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500"
-                />
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
+                  <input
+                    type="number"
+                    min="0.5"
+                    step="0.5"
+                    value={editTaskEstHours}
+                    onChange={(e) => setEditTaskEstHours(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500"
+                  />
+                </div>
               </div>
-            </div>
+            )}
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-[#1e2a3c]">
               <button

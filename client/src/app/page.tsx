@@ -400,17 +400,21 @@ export default function DashboardPage() {
     e.preventDefault();
     if (!taskTitle.trim()) return;
 
+    const chosenProj = projects.find((p) => p._id === taskProjectId);
+    const isNonDev =
+      chosenProj?.developmentPhase === 'NON_DEVELOPMENT' || chosenProj?.hasDevelopmentPhase === false;
+
     try {
       await apiFetch<Task>('/tasks', {
         method: 'POST',
         body: JSON.stringify({
           title: taskTitle.trim(),
-          priority: taskPriority,
+          priority: isNonDev ? undefined : taskPriority,
           status: 'TODO',
           project: taskProjectId || undefined,
           assignedTo: (user as any)?.id || undefined,
-          dueDate: taskDueDate ? new Date(taskDueDate).toISOString() : undefined,
-          estimatedHours: parseFloat(taskEstimatedHours) || 2,
+          dueDate: !isNonDev && taskDueDate ? new Date(taskDueDate).toISOString() : undefined,
+          estimatedHours: !isNonDev ? parseFloat(taskEstimatedHours) || 2 : 0,
         }),
       });
 
@@ -1050,7 +1054,13 @@ export default function DashboardPage() {
                           </div>
 
                           <div className="flex items-center gap-2 mt-2 flex-wrap">
-                            <PriorityBadge priority={task.priority} />
+                            {task.project?.developmentPhase !== 'NON_DEVELOPMENT' && task.project?.hasDevelopmentPhase !== false ? (
+                              <PriorityBadge priority={task.priority} />
+                            ) : (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                Non-Dev
+                              </span>
+                            )}
                             {task.project && (
                               <span className="text-[10px] text-slate-500 dark:text-neutral-400 truncate max-w-[120px]">
                                 {task.project.name}
@@ -1330,65 +1340,93 @@ export default function DashboardPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Project</label>
-              <CustomSelect
-                value={taskProjectId}
-                onChange={(val) => setTaskProjectId(val)}
-                placeholder="No Project"
-                options={[
-                  { value: '', label: 'No Project' },
-                  ...projects.map((p) => ({
-                    value: p._id,
-                    label: p.name,
-                  })),
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
+          {(() => {
+            const chosenProj = projects.find((p) => p._id === taskProjectId);
+            const isNonDev =
+              chosenProj?.developmentPhase === 'NON_DEVELOPMENT' || chosenProj?.hasDevelopmentPhase === false;
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
-              <CustomSelect
-                value={taskPriority}
-                onChange={(val) => setTaskPriority(val as any)}
-                options={[
-                  { value: 'URGENT', label: '🔴 Urgent' },
-                  { value: 'HIGH', label: '🟠 High' },
-                  { value: 'MEDIUM', label: '🟡 Medium' },
-                  { value: 'LOW', label: '🟢 Low' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-          </div>
+            return isNonDev ? (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Project</label>
+                <CustomSelect
+                  value={taskProjectId}
+                  onChange={(val) => setTaskProjectId(val)}
+                  placeholder="No Project"
+                  options={[
+                    { value: '', label: 'No Project' },
+                    ...projects.map((p) => ({
+                      value: p._id,
+                      label: p.name,
+                    })),
+                  ]}
+                  size="md"
+                  className="w-full"
+                />
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Project</label>
+                    <CustomSelect
+                      value={taskProjectId}
+                      onChange={(val) => setTaskProjectId(val)}
+                      placeholder="No Project"
+                      options={[
+                        { value: '', label: 'No Project' },
+                        ...projects.map((p) => ({
+                          value: p._id,
+                          label: p.name,
+                        })),
+                      ]}
+                      size="md"
+                      className="w-full"
+                    />
+                  </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
-              <input
-                type="date"
-                value={taskDueDate}
-                onChange={(e) => setTaskDueDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:border-teal-500 outline-none"
-              />
-            </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
+                    <CustomSelect
+                      value={taskPriority}
+                      onChange={(val) => setTaskPriority(val as any)}
+                      options={[
+                        { value: 'URGENT', label: '🔴 Urgent' },
+                        { value: 'HIGH', label: '🟠 High' },
+                        { value: 'MEDIUM', label: '🟡 Medium' },
+                        { value: 'LOW', label: '🟢 Low' },
+                      ]}
+                      size="md"
+                      className="w-full"
+                    />
+                  </div>
+                </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Estimated Hours</label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={taskEstimatedHours}
-                onChange={(e) => setTaskEstimatedHours(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:border-teal-500 outline-none"
-              />
-            </div>
-          </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
+                    <input
+                      type="date"
+                      value={taskDueDate}
+                      onChange={(e) => setTaskDueDate(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:border-teal-500 outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">Estimated Hours</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      value={taskEstimatedHours}
+                      onChange={(e) => setTaskEstimatedHours(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-xs text-slate-900 dark:text-white focus:border-teal-500 outline-none"
+                    />
+                  </div>
+                </div>
+              </>
+            );
+          })()}
 
           <div className="sticky bottom-0 bg-white dark:bg-[#151d2a] flex items-center justify-end gap-2 pt-3 pb-1 border-t border-slate-100 dark:border-[#1e2a3c] z-10">
             <button

@@ -1,8 +1,9 @@
 import React from 'react';
 import { TaskPriority, TaskStatus, ClientStatus } from '@/types';
 
-export const PriorityBadge: React.FC<{ priority: TaskPriority }> = ({ priority }) => {
-  const styles: Record<TaskPriority, string> = {
+export const PriorityBadge: React.FC<{ priority?: TaskPriority | string | null }> = ({ priority }) => {
+  if (!priority) return null;
+  const styles: Record<string, string> = {
     LOW: 'bg-slate-100 dark:bg-[#151d2a] text-slate-600 dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c]',
     MEDIUM: 'bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-400 border-teal-200 dark:border-teal-500/20',
     HIGH: 'bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-500/20',

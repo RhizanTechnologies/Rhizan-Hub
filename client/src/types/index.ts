@@ -46,8 +46,11 @@ export interface Task {
     name: string;
     clientName: string;
     status: string;
+    projectType?: ProjectType;
+    developmentPhase?: DevelopmentPhase;
+    hasDevelopmentPhase?: boolean;
   };
-  priority: TaskPriority;
+  priority?: TaskPriority;
   status: TaskStatus;
   dueDate?: string;
   subtasks?: TaskSubtask[];

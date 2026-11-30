@@ -430,6 +430,10 @@ export default function TasksPage() {
     e.preventDefault();
     if (!editingTask || !editTitle.trim()) return;
 
+    const targetProj = projects.find((p) => p._id === editProjectId);
+    const isEditNonDev =
+      targetProj?.developmentPhase === 'NON_DEVELOPMENT' || targetProj?.hasDevelopmentPhase === false;
+
     try {
       setSavingEditTask(true);
       const payload: any = {
@@ -437,9 +441,9 @@ export default function TasksPage() {
         description: editDescription.trim(),
         project: editProjectId || null,
         assignedTo: editAssignedToId || null,
-        dueDate: editDueDate ? new Date(editDueDate).toISOString() : null,
-        priority: editPriority,
-        estimatedHours: parseFloat(editEstimatedHours) || 0,
+        dueDate: !isEditNonDev && editDueDate ? new Date(editDueDate).toISOString() : null,
+        priority: !isEditNonDev ? editPriority : null,
+        estimatedHours: !isEditNonDev ? parseFloat(editEstimatedHours) || 0 : 0,
       };
 
       const updated = await apiFetch<Task>(`/tasks/${editingTask._id}`, {
@@ -541,18 +545,22 @@ export default function TasksPage() {
       completed: false,
     }));
 
+    const currentProj = projects.find((p) => p._id === selectedProjectId);
+    const isCreateNonDev =
+      currentProj?.developmentPhase === 'NON_DEVELOPMENT' || currentProj?.hasDevelopmentPhase === false;
+
     try {
       const created = await apiFetch<Task>('/tasks', {
         method: 'POST',
         body: JSON.stringify({
           title: title.trim(),
           description: description.trim(),
-          priority,
+          priority: isCreateNonDev ? undefined : priority,
           status: newTaskStatus || 'TODO',
           project: selectedProjectId || undefined,
           assignedTo: selectedAssignedToId || undefined,
-          dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
-          estimatedHours: parseFloat(estimatedHours) || 0,
+          dueDate: !isCreateNonDev && dueDate ? new Date(dueDate).toISOString() : undefined,
+          estimatedHours: !isCreateNonDev ? parseFloat(estimatedHours) || 0 : 0,
           subtasks: subtasksPayload,
         }),
       });
@@ -1264,7 +1272,13 @@ export default function TasksPage() {
                         <div className="flex items-center justify-between gap-1.5">
                           <div className="flex items-center gap-1.5">
                             <GripVertical className="w-3.5 h-3.5 text-neutral-600 group-hover:text-neutral-400 opacity-60 group-hover:opacity-100 transition shrink-0" />
-                            <PriorityBadge priority={task.priority} />
+                            {task.project?.developmentPhase === 'NON_DEVELOPMENT' || task.project?.hasDevelopmentPhase === false ? (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                Non-Dev
+                              </span>
+                            ) : (
+                              <PriorityBadge priority={task.priority} />
+                            )}
                             {isTaskAssigneeOverWip && (
                               <span
                                 title={`Assignee has exceeded the ${wipLimit}-task WIP limit`}
@@ -1277,7 +1291,7 @@ export default function TasksPage() {
                           </div>
 
                           <div className="flex items-center gap-1.5">
-                            {dateInfo && (
+                            {!(task.project?.developmentPhase === 'NON_DEVELOPMENT' || task.project?.hasDevelopmentPhase === false) && dateInfo && (
                               <span
                                 className={`text-[10px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1 border ${
                                   dateInfo.isOverdue
@@ -1694,12 +1708,20 @@ export default function TasksPage() {
             {/* Header info bar */}
             <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
               <div className="flex items-center gap-2">
-                <PriorityBadge priority={selectedTask.priority} />
-                {selectedTask.dueDate && (
-                  <span className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-1 font-mono">
-                    <Calendar className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                    {new Date(selectedTask.dueDate).toLocaleDateString()}
+                {selectedTask.project?.developmentPhase === 'NON_DEVELOPMENT' || selectedTask.project?.hasDevelopmentPhase === false ? (
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                    Non-Dev Initiative
                   </span>
+                ) : (
+                  <>
+                    <PriorityBadge priority={selectedTask.priority} />
+                    {selectedTask.dueDate && (
+                      <span className="text-xs text-slate-500 dark:text-neutral-400 flex items-center gap-1 font-mono">
+                        <Calendar className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                        {new Date(selectedTask.dueDate).toLocaleDateString()}
+                      </span>
+                    )}
+                  </>
                 )}
               </div>
 
@@ -2053,45 +2075,53 @@ export default function TasksPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
-                <input
-                  type="date"
-                  value={editDueDate}
-                  onChange={(e) => setEditDueDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
-                />
-              </div>
+            {(() => {
+              const currentEditProj = projects.find((p) => p._id === editProjectId);
+              const isEditNonDev =
+                currentEditProj?.developmentPhase === 'NON_DEVELOPMENT' || currentEditProj?.hasDevelopmentPhase === false;
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
-                <CustomSelect
-                  value={editPriority}
-                  onChange={(val) => setEditPriority(val as TaskPriority)}
-                  options={[
-                    { value: 'LOW', label: '🟢 Low' },
-                    { value: 'MEDIUM', label: '🟡 Medium' },
-                    { value: 'HIGH', label: '🟠 High' },
-                    { value: 'URGENT', label: '🔴 Urgent' },
-                  ]}
-                  size="md"
-                  className="w-full"
-                />
-              </div>
+              return !isEditNonDev ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
+                    <input
+                      type="date"
+                      value={editDueDate}
+                      onChange={(e) => setEditDueDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
+                    />
+                  </div>
 
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
-                <input
-                  type="number"
-                  min="0.5"
-                  step="0.5"
-                  value={editEstimatedHours}
-                  onChange={(e) => setEditEstimatedHours(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500"
-                />
-              </div>
-            </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
+                    <CustomSelect
+                      value={editPriority}
+                      onChange={(val) => setEditPriority(val as TaskPriority)}
+                      options={[
+                        { value: 'LOW', label: '🟢 Low' },
+                        { value: 'MEDIUM', label: '🟡 Medium' },
+                        { value: 'HIGH', label: '🟠 High' },
+                        { value: 'URGENT', label: '🔴 Urgent' },
+                      ]}
+                      size="md"
+                      className="w-full"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
+                    <input
+                      type="number"
+                      min="0.5"
+                      step="0.5"
+                      value={editEstimatedHours}
+                      onChange={(e) => setEditEstimatedHours(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500"
+                    />
+                  </div>
+                </div>
+              ) : null;
+            })()}
           </form>
         </Modal>
       )}

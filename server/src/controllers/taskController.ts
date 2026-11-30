@@ -1,5 +1,6 @@
 import { Response } from 'express';
 import { Task } from '../models/Task';
+import { Project } from '../models/Project';
 import { Activity } from '../models/Activity';
 import { AuthRequest } from '../middlewares/auth';
 import { createNotification } from '../utils/notificationHelper';
@@ -52,7 +53,7 @@ export const getTasks = async (req: AuthRequest, res: Response): Promise<void> =
       const [tasks, total] = await Promise.all([
         Task.find(filter)
           .populate('assignedTo', 'name email title avatar')
-          .populate('project', 'name clientName status')
+          .populate('project', 'name clientName status projectType developmentPhase hasDevelopmentPhase')
           .populate('createdBy', 'name email')
           .populate('comments.author', 'name email avatar')
           .sort({ dueDate: 1, createdAt: -1 })
@@ -79,7 +80,7 @@ export const getTasks = async (req: AuthRequest, res: Response): Promise<void> =
 
     const tasks = await Task.find(filter)
       .populate('assignedTo', 'name email title avatar')
-      .populate('project', 'name clientName status')
+      .populate('project', 'name clientName status projectType developmentPhase hasDevelopmentPhase')
       .populate('createdBy', 'name email')
       .populate('comments.author', 'name email avatar')
       .sort({ dueDate: 1, createdAt: -1 });
@@ -94,16 +95,29 @@ export const createTask = async (req: AuthRequest, res: Response): Promise<void>
   try {
     const { title, description, assignedTo, project, priority, status, dueDate, estimatedHours, subtasks } = req.body;
 
+    let finalPriority = priority || 'MEDIUM';
+    let finalDueDate = dueDate;
+    let finalEstHours = estimatedHours || 0;
+
+    if (project) {
+      const proj = await Project.findById(project).select('developmentPhase hasDevelopmentPhase');
+      if (proj && (proj.developmentPhase === 'NON_DEVELOPMENT' || proj.hasDevelopmentPhase === false)) {
+        finalPriority = undefined;
+        finalDueDate = undefined;
+        finalEstHours = 0;
+      }
+    }
+
     const task = await Task.create({
       title,
       description,
       assignedTo: assignedTo || undefined,
       project: project || undefined,
-      priority: priority || 'MEDIUM',
+      priority: finalPriority,
       status: status || 'TODO',
-      dueDate,
+      dueDate: finalDueDate,
       subtasks: Array.isArray(subtasks) ? subtasks : [],
-      estimatedHours: estimatedHours || 0,
+      estimatedHours: finalEstHours,
       createdBy: req.user?.id,
     });
 
@@ -125,7 +139,7 @@ export const createTask = async (req: AuthRequest, res: Response): Promise<void>
         actor: { id: req.user?.id, name: req.user?.name },
         type: 'TASK_ASSIGNED',
         title: `Task Assigned: ${task.title}`,
-        message: `${req.user?.name || 'A teammate'} assigned "${task.title}" to you (${task.priority} priority).`,
+        message: `${req.user?.name || 'A teammate'} assigned "${task.title}" to you.`,
         link: '/tasks',
         priority: task.priority === 'URGENT' ? 'urgent' : 'high',
       });
@@ -133,7 +147,7 @@ export const createTask = async (req: AuthRequest, res: Response): Promise<void>
 
     const populatedTask = await Task.findById(task._id)
       .populate('assignedTo', 'name email title avatar')
-      .populate('project', 'name clientName status');
+      .populate('project', 'name clientName status projectType developmentPhase hasDevelopmentPhase');
 
     res.status(201).json(populatedTask);
   } catch (error: any) {
@@ -151,10 +165,20 @@ export const updateTask = async (req: AuthRequest, res: Response): Promise<void>
       return;
     }
 
+    const targetProjectId = req.body.project !== undefined ? req.body.project : existingTask.project;
+    if (targetProjectId) {
+      const proj = await Project.findById(targetProjectId).select('developmentPhase hasDevelopmentPhase');
+      if (proj && (proj.developmentPhase === 'NON_DEVELOPMENT' || proj.hasDevelopmentPhase === false)) {
+        req.body.priority = null;
+        req.body.dueDate = null;
+        req.body.estimatedHours = 0;
+      }
+    }
+
     const oldStatus = existingTask.status;
     const updatedTask = await Task.findByIdAndUpdate(id, req.body, { new: true })
       .populate('assignedTo', 'name email title avatar')
-      .populate('project', 'name clientName status')
+      .populate('project', 'name clientName status projectType developmentPhase hasDevelopmentPhase')
       .populate('comments.author', 'name email avatar');
 
     // If status changed, log activity

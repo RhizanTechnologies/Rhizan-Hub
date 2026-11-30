@@ -58,8 +58,7 @@ const TaskSchema = new Schema<ITask>(
     project: { type: Schema.Types.ObjectId, ref: 'Project' },
     priority: {
       type: String,
-      enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'],
-      default: 'MEDIUM',
+      enum: ['LOW', 'MEDIUM', 'HIGH', 'URGENT', null],
     },
     status: {
       type: String,
@@ -75,6 +74,22 @@ const TaskSchema = new Schema<ITask>(
   },
   { timestamps: true }
 );
+
+TaskSchema.pre('save', async function (next) {
+  if (this.project) {
+    try {
+      const proj = await mongoose.model('Project').findById(this.project).select('developmentPhase hasDevelopmentPhase');
+      if (proj && (proj.developmentPhase === 'NON_DEVELOPMENT' || proj.hasDevelopmentPhase === false)) {
+        this.priority = undefined as any;
+        this.dueDate = undefined;
+        this.estimatedHours = 0;
+      }
+    } catch {
+      // pass
+    }
+  }
+  next();
+});
 
 TaskSchema.index({ assignedTo: 1, status: 1 });
 TaskSchema.index({ project: 1 });
