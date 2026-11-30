@@ -94,47 +94,52 @@ export const createProject = async (req: AuthRequest, res: Response): Promise<vo
         ? false
         : true;
     const resolvedDevPhase = resolvedHasDevPhase ? 'DEVELOPMENT' : 'NON_DEVELOPMENT';
+    // Internal projects are never billable
     const resolvedIsBillable =
-      isBillable !== undefined
+      resolvedProjectType === 'INTERNAL'
+        ? false
+        : isBillable !== undefined
         ? Boolean(isBillable)
-        : resolvedProjectType === 'CLIENT';
+        : true;
 
     let resolvedClientName = clientName || (resolvedProjectType === 'INTERNAL' ? 'Internal' : 'Client');
-    if (clientId) {
+    if (resolvedProjectType === 'CLIENT' && clientId) {
       const client = await Client.findById(clientId);
       if (client) {
         resolvedClientName = client.name;
       }
+    } else if (resolvedProjectType === 'INTERNAL') {
+      resolvedClientName = 'Internal';
     }
 
     // Ensure lead is also included in members list if provided
     let resolvedMembers = Array.isArray(members) ? [...members] : [];
-    if (lead && !resolvedMembers.some((m: any) => m.toString() === lead.toString())) {
+    if (resolvedHasDevPhase && lead && !resolvedMembers.some((m: any) => m.toString() === lead.toString())) {
       resolvedMembers.push(lead);
     }
 
     const project = await Project.create({
       name,
       clientName: resolvedClientName,
-      clientId: clientId || undefined,
+      clientId: resolvedProjectType === 'CLIENT' ? clientId || undefined : undefined,
       description: description || '',
       projectType: resolvedProjectType,
       isBillable: resolvedIsBillable,
       developmentPhase: resolvedDevPhase,
       hasDevelopmentPhase: resolvedHasDevPhase,
-      lead: lead || undefined,
-      members: resolvedMembers,
-      techStack: Array.isArray(techStack) ? techStack : [],
-      priority: priority || 'MEDIUM',
+      lead: resolvedHasDevPhase ? lead || undefined : undefined,
+      members: resolvedHasDevPhase ? resolvedMembers : [],
+      techStack: resolvedHasDevPhase && Array.isArray(techStack) ? techStack : [],
+      priority: resolvedHasDevPhase ? priority || 'MEDIUM' : undefined,
       status: status || 'IN_PROGRESS',
-      deadline,
-      budget,
-      notes,
+      deadline: resolvedHasDevPhase ? deadline : undefined,
+      budget: resolvedHasDevPhase ? budget : 0,
+      notes: notes || '',
       links: links || [],
-      milestones: milestones || [],
+      milestones: resolvedHasDevPhase ? milestones || [] : [],
     });
 
-    if (clientId) {
+    if (resolvedProjectType === 'CLIENT' && clientId) {
       await Client.findByIdAndUpdate(clientId, {
         $addToSet: { projects: project._id },
       });
@@ -224,6 +229,14 @@ export const updateProject = async (req: AuthRequest, res: Response): Promise<vo
       }
     }
 
+    const targetProjectType = req.body.projectType || existing.projectType || 'INTERNAL';
+    if (targetProjectType === 'INTERNAL') {
+      req.body.projectType = 'INTERNAL';
+      req.body.isBillable = false;
+      req.body.clientId = null;
+      req.body.clientName = 'Internal';
+    }
+
     // Ensure lead is in members if both are passed
     if (req.body.lead && Array.isArray(req.body.members)) {
       if (!req.body.members.some((m: any) => m.toString() === req.body.lead.toString())) {
@@ -231,15 +244,25 @@ export const updateProject = async (req: AuthRequest, res: Response): Promise<vo
       }
     }
 
+    let hasDev = existing.hasDevelopmentPhase !== false;
     if (req.body.developmentPhase !== undefined || req.body.hasDevelopmentPhase !== undefined) {
-      const hasDev = req.body.hasDevelopmentPhase !== undefined
+      hasDev = req.body.hasDevelopmentPhase !== undefined
         ? Boolean(req.body.hasDevelopmentPhase)
         : req.body.developmentPhase !== 'NON_DEVELOPMENT';
       req.body.hasDevelopmentPhase = hasDev;
       req.body.developmentPhase = hasDev ? 'DEVELOPMENT' : 'NON_DEVELOPMENT';
     }
 
-    if (req.body.isBillable !== undefined) {
+    if (!hasDev) {
+      req.body.priority = null;
+      req.body.deadline = null;
+      req.body.budget = 0;
+      req.body.techStack = [];
+      req.body.lead = null;
+      req.body.milestones = [];
+    }
+
+    if (req.body.isBillable !== undefined && targetProjectType !== 'INTERNAL') {
       req.body.isBillable = Boolean(req.body.isBillable);
     }
 

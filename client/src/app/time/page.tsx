@@ -930,6 +930,93 @@ export default function TimeTrackingPage() {
     return groupedDays.slice(startIndex, startIndex + daysPerPage);
   }, [groupedDays, currentPage, daysPerPage]);
 
+  // Group Paginated Days into Weeks for clear week boundaries
+  interface WeekGroup {
+    weekKey: string;
+    relativeLabel: string;
+    dateRangeLabel: string;
+    totalMinutes: number;
+    days: DayGroup[];
+  }
+
+  const getWeekRange = (dateKey: string) => {
+    const d = new Date(dateKey + 'T00:00:00');
+    if (isNaN(d.getTime())) {
+      return {
+        weekKey: 'other',
+        relativeLabel: 'Other Period',
+        dateRangeLabel: 'Unscheduled',
+      };
+    }
+
+    const day = d.getDay();
+    const diffToMonday = (day === 0 ? -6 : 1) - day;
+    const monday = new Date(d);
+    monday.setDate(d.getDate() + diffToMonday);
+    monday.setHours(0, 0, 0, 0);
+
+    const sunday = new Date(monday);
+    sunday.setDate(monday.getDate() + 6);
+    sunday.setHours(23, 59, 59, 999);
+
+    const now = new Date();
+    const nowDay = now.getDay();
+    const nowDiffToMonday = (nowDay === 0 ? -6 : 1) - nowDay;
+    const currentMonday = new Date(now);
+    currentMonday.setDate(now.getDate() + nowDiffToMonday);
+    currentMonday.setHours(0, 0, 0, 0);
+
+    const diffWeeks = Math.round((currentMonday.getTime() - monday.getTime()) / (7 * 24 * 60 * 60 * 1000));
+
+    let relativeLabel = '';
+    if (diffWeeks === 0) relativeLabel = 'This Week';
+    else if (diffWeeks === 1) relativeLabel = 'Last Week';
+    else if (diffWeeks === 2) relativeLabel = '2 Weeks Ago';
+    else if (diffWeeks > 2) relativeLabel = `${diffWeeks} Weeks Ago`;
+    else relativeLabel = 'Upcoming Week';
+
+    const mMonth = monday.toLocaleDateString(undefined, { month: 'short' });
+    const mDay = monday.getDate();
+    const sMonth = sunday.toLocaleDateString(undefined, { month: 'short' });
+    const sDay = sunday.getDate();
+    const year = sunday.getFullYear();
+
+    const dateRangeLabel =
+      mMonth === sMonth
+        ? `${mMonth} ${mDay} – ${sDay}, ${year}`
+        : `${mMonth} ${mDay} – ${sMonth} ${sDay}, ${year}`;
+
+    return {
+      weekKey: monday.toISOString().split('T')[0],
+      relativeLabel,
+      dateRangeLabel,
+    };
+  };
+
+  const paginatedWeeks: WeekGroup[] = useMemo(() => {
+    const weekMap = new Map<string, WeekGroup>();
+
+    paginatedDays.forEach((dayGroup) => {
+      const { weekKey, relativeLabel, dateRangeLabel } = getWeekRange(dayGroup.dateKey);
+
+      if (!weekMap.has(weekKey)) {
+        weekMap.set(weekKey, {
+          weekKey,
+          relativeLabel,
+          dateRangeLabel,
+          totalMinutes: 0,
+          days: [],
+        });
+      }
+
+      const w = weekMap.get(weekKey)!;
+      w.totalMinutes += dayGroup.totalMinutes;
+      w.days.push(dayGroup);
+    });
+
+    return Array.from(weekMap.values());
+  }, [paginatedDays]);
+
   // Overall Metrics - strictly personal
   const todayEntries = myEntries.filter((e) => {
     const d = new Date(e.date);
@@ -1456,18 +1543,49 @@ export default function TimeTrackingPage() {
               )}
             </div>
 
-            {/* CLOCKIFY GROUPED ENTRIES BY DAY */}
-            <div className="space-y-5">
+            {/* CLOCKIFY GROUPED ENTRIES BY WEEK & DAY */}
+            <div className="space-y-8">
               {groupedDays.length > 0 ? (
-                paginatedDays.map((dayGroup) => {
-                  const dayHours = Math.floor(dayGroup.totalMinutes / 60);
-                  const dayMins = dayGroup.totalMinutes % 60;
+                paginatedWeeks.map((weekGroup) => {
+                  const weekHours = Math.floor(weekGroup.totalMinutes / 60);
+                  const weekMins = weekGroup.totalMinutes % 60;
 
                   return (
-                    <div
-                      key={dayGroup.dateKey}
-                      className="rounded-3xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] overflow-hidden shadow-sm"
-                    >
+                    <div key={weekGroup.weekKey} className="space-y-3.5">
+                      {/* Week Header Banner (Clockify-style sticky week delimiter) */}
+                      <div className="sticky top-2 z-10 px-4 py-2.5 rounded-2xl bg-slate-100/95 dark:bg-[#101724]/95 backdrop-blur-md border border-slate-200/90 dark:border-[#1e2a3c] shadow-xs flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                          <CalendarDays className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                          <div className="flex items-center gap-2">
+                            <span className="font-heading text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                              {weekGroup.relativeLabel}
+                            </span>
+                            <span className="text-slate-300 dark:text-neutral-600 text-xs">•</span>
+                            <span className="text-xs text-slate-600 dark:text-neutral-400 font-medium font-mono">
+                              {weekGroup.dateRangeLabel}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 text-xs">
+                          <span className="text-[11px] text-slate-500 dark:text-neutral-400">Week Total:</span>
+                          <span className="font-mono text-xs font-bold text-teal-600 dark:text-teal-400">
+                            {formatDurationText(weekHours, weekMins)}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Days inside this Week */}
+                      <div className="space-y-4">
+                        {weekGroup.days.map((dayGroup) => {
+                          const dayHours = Math.floor(dayGroup.totalMinutes / 60);
+                          const dayMins = dayGroup.totalMinutes % 60;
+
+                          return (
+                            <div
+                              key={dayGroup.dateKey}
+                              className="rounded-3xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] overflow-hidden shadow-sm"
+                            >
                       {/* Day Group Header (Clockify Style) */}
                       <div className="px-5 py-3 bg-slate-50 dark:bg-[#101724] border-b border-slate-200 dark:border-[#1e2a3c] flex items-center justify-between">
                         <div className="flex items-center gap-2">
@@ -1820,10 +1938,14 @@ export default function TimeTrackingPage() {
                           });
                         })()}
                       </div>
+                          </div>
+                        );
+                      })}
                     </div>
-                  );
-                })
-              ) : (
+                  </div>
+                );
+              })
+            ) : (
                 <div className="p-12 text-center bg-white dark:bg-[#151d2a] rounded-3xl border border-dashed border-slate-200 dark:border-[#222e42] space-y-3">
                   <Clock className="w-10 h-10 text-slate-400 dark:text-neutral-500 mx-auto" />
                   <div className="space-y-1">

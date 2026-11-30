@@ -133,10 +133,20 @@ const ProjectSchema = new Schema<IProject>(
 );
 
 ProjectSchema.pre('save', function (next) {
-  if (this.developmentPhase === 'NON_DEVELOPMENT') {
+  if (this.projectType === 'INTERNAL') {
+    this.isBillable = false;
+    this.clientId = undefined;
+    this.clientName = 'Internal';
+  }
+
+  if (this.developmentPhase === 'NON_DEVELOPMENT' || this.hasDevelopmentPhase === false) {
     this.hasDevelopmentPhase = false;
-  } else if (this.hasDevelopmentPhase === false) {
     this.developmentPhase = 'NON_DEVELOPMENT';
+    this.priority = undefined as any;
+    this.deadline = undefined;
+    this.budget = 0;
+    this.techStack = [];
+    this.lead = undefined;
   } else {
     this.hasDevelopmentPhase = true;
     this.developmentPhase = 'DEVELOPMENT';

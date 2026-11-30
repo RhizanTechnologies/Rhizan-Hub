@@ -232,10 +232,15 @@ export default function ProjectDetailPage() {
     e.preventDefault();
     if (!project || !formName.trim()) return;
 
+    const isCurrentDev = project.developmentPhase !== 'NON_DEVELOPMENT' && project.hasDevelopmentPhase !== false;
+    const isInternal = project.projectType === 'INTERNAL' || (!project.clientId && project.clientName === 'Internal');
+
     let selectedClientName = formClientName.trim() || 'Internal';
-    if (formClientId) {
+    if (formClientId && !isInternal) {
       const match = clients.find((c) => c._id === formClientId);
       if (match) selectedClientName = match.name;
+    } else if (isInternal) {
+      selectedClientName = 'Internal';
     }
 
     try {
@@ -243,17 +248,17 @@ export default function ProjectDetailPage() {
         method: 'PUT',
         body: JSON.stringify({
           name: formName.trim(),
-          clientId: formClientId || undefined,
-          clientName: selectedClientName,
+          clientId: !isInternal && formClientId ? formClientId : undefined,
+          clientName: isInternal ? 'Internal' : selectedClientName,
           description: formDescription.trim(),
-          lead: formLeadId || undefined,
-          techStack: formTechStack.split(',').map((s) => s.trim()).filter(Boolean),
-          priority: formPriority,
-          budget: parseFloat(formBudget) || 0,
-          deadline: formDeadline ? new Date(formDeadline).toISOString() : undefined,
+          lead: isCurrentDev ? formLeadId || undefined : undefined,
+          techStack: isCurrentDev && formTechStack ? formTechStack.split(',').map((s) => s.trim()).filter(Boolean) : [],
+          priority: isCurrentDev ? formPriority : undefined,
+          budget: isCurrentDev && formBudget ? parseFloat(formBudget) || 0 : 0,
+          deadline: isCurrentDev && formDeadline ? new Date(formDeadline).toISOString() : undefined,
           status: formStatus,
-          notes: formNotes.trim(),
-          members: formMemberIds,
+          notes: isCurrentDev ? formNotes.trim() : '',
+          members: isCurrentDev ? formMemberIds : [],
         }),
       });
 
@@ -1123,21 +1128,28 @@ export default function ProjectDetailPage() {
               )}
 
               <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-neutral-400 mt-2">
-                <div className="flex items-center gap-1 text-slate-700 dark:text-neutral-300">
-                  <Building2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                  <span>Client:</span>
-                  {typeof project.clientId === 'object' && (project.clientId as any)?._id ? (
-                    <Link
-                      href={`/clients/${(project.clientId as any)._id}`}
-                      className="text-teal-600 dark:text-teal-400 font-semibold hover:underline flex items-center gap-1"
-                    >
-                      {(project.clientId as any).name}
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  ) : (
-                    <strong className="text-slate-900 dark:text-white">{project.clientName || 'Internal'}</strong>
-                  )}
-                </div>
+                {project.projectType === 'INTERNAL' || project.clientName === 'Internal' ? (
+                  <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] text-xs font-semibold text-slate-700 dark:text-neutral-300">
+                    <FolderKanban className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                    <span>Internal Initiative</span>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1 text-slate-700 dark:text-neutral-300">
+                    <Building2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                    <span>Client:</span>
+                    {typeof project.clientId === 'object' && (project.clientId as any)?._id ? (
+                      <Link
+                        href={`/clients/${(project.clientId as any)._id}`}
+                        className="text-teal-600 dark:text-teal-400 font-semibold hover:underline flex items-center gap-1"
+                      >
+                        {(project.clientId as any).name}
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
+                    ) : (
+                      <strong className="text-slate-900 dark:text-white">{project.clientName || 'Client'}</strong>
+                    )}
+                  </div>
+                )}
 
                 {isDev && project.deadline && (
                   <span>• Target Deadline: <strong className="text-slate-900 dark:text-white">{new Date(project.deadline).toLocaleDateString()}</strong></span>
@@ -2148,145 +2160,199 @@ export default function ProjectDetailPage() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Connected Client</label>
-              <CustomSelect
-                value={formClientId}
-                onChange={(val) => {
-                  setFormClientId(val);
-                  const found = clients.find((c) => c._id === val);
-                  if (found) setFormClientName(found.name);
-                }}
-                placeholder="-- Choose Existing Client --"
-                options={[
-                  { value: '', label: '-- Choose Existing Client --' },
-                  ...clients.map((c) => ({
-                    value: c._id,
-                    label: `${c.name} (${c.status})`,
-                  })),
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Status</label>
-              <CustomSelect
-                value={formStatus}
-                onChange={(val) => setFormStatus(val)}
-                options={[
-                  { value: 'PLANNING', label: 'Planning' },
-                  { value: 'IN_PROGRESS', label: 'In Progress' },
-                  { value: 'REVIEW', label: 'Review / QA' },
-                  { value: 'COMPLETED', label: 'Completed' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-          </div>
+          {isDev ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    {project.projectType === 'INTERNAL' ? 'Project Scope' : 'Connected Client'}
+                  </label>
+                  {project.projectType === 'INTERNAL' ? (
+                    <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] text-xs font-medium text-slate-700 dark:text-neutral-300">
+                      Internal Operations
+                    </div>
+                  ) : (
+                    <CustomSelect
+                      value={formClientId}
+                      onChange={(val) => {
+                        setFormClientId(val);
+                        const found = clients.find((c) => c._id === val);
+                        if (found) setFormClientName(found.name);
+                      }}
+                      placeholder="-- Choose Existing Client --"
+                      options={[
+                        { value: '', label: '-- Choose Existing Client --' },
+                        ...clients.map((c) => ({
+                          value: c._id,
+                          label: `${c.name} (${c.status})`,
+                        })),
+                      ]}
+                      size="md"
+                      className="w-full"
+                    />
+                  )}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Status</label>
+                  <CustomSelect
+                    value={formStatus}
+                    onChange={(val) => setFormStatus(val)}
+                    options={[
+                      { value: 'PLANNING', label: 'Planning' },
+                      { value: 'IN_PROGRESS', label: 'In Progress' },
+                      { value: 'REVIEW', label: 'Review / QA' },
+                      { value: 'COMPLETED', label: 'Completed' },
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+              </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Project Lead (Lead Developer / Tech Lead)
-              </label>
-              <CustomSelect
-                value={formLeadId}
-                onChange={(val) => setFormLeadId(val)}
-                placeholder="-- Choose Project Lead (Optional) --"
-                options={[
-                  { value: '', label: '-- Choose Project Lead (Optional) --' },
-                  ...teamMembers.map((m) => ({
-                    value: m.id || m._id,
-                    label: `${m.name} (${m.title || 'Developer'})`,
-                  })),
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
-              <CustomSelect
-                value={formPriority}
-                onChange={(val) => setFormPriority(val as any)}
-                options={[
-                  { value: 'LOW', label: '🟢 Low Priority' },
-                  { value: 'MEDIUM', label: '🟡 Medium Priority' },
-                  { value: 'HIGH', label: '🟠 High Priority' },
-                  { value: 'URGENT', label: '🔴 Urgent Priority' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-          </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Project Lead (Lead Developer / Tech Lead)
+                  </label>
+                  <CustomSelect
+                    value={formLeadId}
+                    onChange={(val) => setFormLeadId(val)}
+                    placeholder="-- Choose Project Lead (Optional) --"
+                    options={[
+                      { value: '', label: '-- Choose Project Lead (Optional) --' },
+                      ...teamMembers.map((m) => ({
+                        value: m.id || m._id,
+                        label: `${m.name} (${m.title || 'Developer'})`,
+                      })),
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
+                  <CustomSelect
+                    value={formPriority}
+                    onChange={(val) => setFormPriority(val as any)}
+                    options={[
+                      { value: 'LOW', label: '🟢 Low Priority' },
+                      { value: 'MEDIUM', label: '🟡 Medium Priority' },
+                      { value: 'HIGH', label: '🟠 High Priority' },
+                      { value: 'URGENT', label: '🔴 Urgent Priority' },
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-              Tech Stack (Comma-separated)
-            </label>
-            <input
-              type="text"
-              value={formTechStack}
-              onChange={(e) => setFormTechStack(e.target.value)}
-              placeholder="e.g. Next.js, Node.js, PostgreSQL, Tailwind CSS"
-              className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none"
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                  Tech Stack (Comma-separated)
+                </label>
+                <input
+                  type="text"
+                  value={formTechStack}
+                  onChange={(e) => setFormTechStack(e.target.value)}
+                  placeholder="e.g. Next.js, Node.js, PostgreSQL, Tailwind CSS"
+                  className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none"
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Budget ($)</label>
-              <input
-                type="number"
-                value={formBudget}
-                onChange={(e) => setFormBudget(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Deadline</label>
-              <input
-                type="date"
-                value={formDeadline}
-                onChange={(e) => setFormDeadline(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none"
-              />
-            </div>
-          </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Budget ($)</label>
+                  <input
+                    type="number"
+                    value={formBudget}
+                    onChange={(e) => setFormBudget(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Deadline</label>
+                  <input
+                    type="date"
+                    value={formDeadline}
+                    onChange={(e) => setFormDeadline(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none"
+                  />
+                </div>
+              </div>
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Assign Developers</label>
-            <div className="flex flex-wrap gap-2 p-2 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
-              {teamMembers.map((m) => {
-                const isSelected = formMemberIds.includes(m._id || m.id || '');
-                return (
-                  <button
-                    key={m._id || m.id}
-                    type="button"
-                    onClick={() => {
-                      const id = m._id || m.id || '';
-                      if (isSelected) {
-                        setFormMemberIds(formMemberIds.filter((devId) => devId !== id));
-                      } else {
-                        setFormMemberIds([...formMemberIds, id]);
-                      }
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Assign Developers</label>
+                <div className="flex flex-wrap gap-2 p-2 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
+                  {teamMembers.map((m) => {
+                    const isSelected = formMemberIds.includes(m._id || m.id || '');
+                    return (
+                      <button
+                        key={m._id || m.id}
+                        type="button"
+                        onClick={() => {
+                          const id = m._id || m.id || '';
+                          if (isSelected) {
+                            setFormMemberIds(formMemberIds.filter((devId) => devId !== id));
+                          } else {
+                            setFormMemberIds([...formMemberIds, id]);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                          isSelected
+                            ? 'bg-teal-600 text-white border-teal-500'
+                            : 'bg-white dark:bg-[#151d2a] text-slate-600 dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c] hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {m.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            /* Non-Dev Initiative Edit Fields (No Priority, No Tech Stack, No Lead, No Budget, No Deadline) */
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {project.projectType === 'CLIENT' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Connected Client</label>
+                  <CustomSelect
+                    value={formClientId}
+                    onChange={(val) => {
+                      setFormClientId(val);
+                      const found = clients.find((c) => c._id === val);
+                      if (found) setFormClientName(found.name);
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
-                      isSelected
-                        ? 'bg-teal-600 text-white border-teal-500'
-                        : 'bg-white dark:bg-[#151d2a] text-slate-600 dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c] hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {m.name}
-                  </button>
-                );
-              })}
+                    placeholder="-- Choose Existing Client --"
+                    options={[
+                      { value: '', label: '-- Choose Existing Client --' },
+                      ...clients.map((c) => ({
+                        value: c._id,
+                        label: `${c.name} (${c.status})`,
+                      })),
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+              )}
+              <div className={project.projectType === 'CLIENT' ? '' : 'sm:col-span-2'}>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Status</label>
+                <CustomSelect
+                  value={formStatus}
+                  onChange={(val) => setFormStatus(val)}
+                  options={[
+                    { value: 'PLANNING', label: 'Planning' },
+                    { value: 'IN_PROGRESS', label: 'In Progress' },
+                    { value: 'REVIEW', label: 'Review / QA' },
+                    { value: 'COMPLETED', label: 'Completed' },
+                  ]}
+                  size="md"
+                  className="w-full"
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           <div>
             <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Description & Scope</label>

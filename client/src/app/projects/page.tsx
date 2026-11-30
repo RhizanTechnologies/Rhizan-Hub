@@ -213,20 +213,21 @@ export default function ProjectsPage() {
 
   const openEditModal = (project: Project) => {
     setFormName(project.name);
-    setFormProjectType(project.projectType || (project.clientId ? 'CLIENT' : 'INTERNAL'));
-    setFormDevPhase(
-      project.developmentPhase || (project.hasDevelopmentPhase === false ? 'NON_DEVELOPMENT' : 'DEVELOPMENT')
-    );
-    setFormIsBillable(project.isBillable !== undefined ? project.isBillable : true);
+    const pType = project.projectType || (project.clientId ? 'CLIENT' : 'INTERNAL');
+    setFormProjectType(pType);
+    const devPhase =
+      project.developmentPhase || (project.hasDevelopmentPhase === false ? 'NON_DEVELOPMENT' : 'DEVELOPMENT');
+    setFormDevPhase(devPhase);
+    setFormIsBillable(pType === 'INTERNAL' ? false : (project.isBillable !== undefined ? project.isBillable : true));
     setFormClientId(typeof project.clientId === 'object' ? (project.clientId as any)?._id : project.clientId || '');
-    setFormClientName(project.clientName || '');
+    setFormClientName(project.clientName || (pType === 'INTERNAL' ? 'Internal' : ''));
     setFormDescription(project.description || '');
     setFormLeadId(typeof project.lead === 'object' ? (project.lead as any)?._id : project.lead || '');
     setFormTechStack((project.techStack || []).join(', '));
     setFormPriority(project.priority || 'MEDIUM');
     setFormBudget(project.budget?.toString() || '');
     setFormDeadline(project.deadline ? new Date(project.deadline).toISOString().split('T')[0] : '');
-    setFormStatus(project.status);
+    setFormStatus(project.status || 'IN_PROGRESS');
     setFormNotes(project.notes || '');
     setFormMemberIds((project.members || []).map((m: any) => m._id || m.id));
     setIsEditModalOpen(true);
@@ -245,18 +246,19 @@ export default function ProjectsPage() {
     }
 
     const isDev = formDevPhase === 'DEVELOPMENT';
+    const isInternal = formProjectType === 'INTERNAL';
     const payload = {
       name: formName.trim(),
       projectType: formProjectType,
       developmentPhase: formDevPhase,
       hasDevelopmentPhase: isDev,
-      isBillable: formIsBillable,
-      clientId: formProjectType === 'CLIENT' ? formClientId || undefined : undefined,
-      clientName: selectedClientName,
+      isBillable: isInternal ? false : formIsBillable,
+      clientId: isInternal ? undefined : formClientId || undefined,
+      clientName: isInternal ? 'Internal' : selectedClientName,
       description: formDescription.trim(),
       lead: isDev ? formLeadId || undefined : undefined,
       techStack: isDev && formTechStack ? formTechStack.split(',').map((s) => s.trim()).filter(Boolean) : [],
-      priority: isDev ? formPriority : 'MEDIUM',
+      priority: isDev ? formPriority : undefined,
       budget: isDev && formBudget ? parseFloat(formBudget) || 0 : 0,
       deadline: isDev && formDeadline ? new Date(formDeadline).toISOString() : undefined,
       status: isDev ? formStatus : 'IN_PROGRESS',
@@ -969,10 +971,19 @@ export default function ProjectsPage() {
                   <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-teal-500/10 text-teal-600 dark:text-teal-400 border border-teal-500/20">
                     {selectedProject.status.replace('_', ' ')}
                   </span>
+                  {(selectedProject.developmentPhase === 'NON_DEVELOPMENT' || selectedProject.hasDevelopmentPhase === false) && (
+                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                      Non-Dev Initiative
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-neutral-400 mt-1">
-                  <span>Client: <strong className="text-teal-600 dark:text-teal-400">{selectedProject.clientName}</strong></span>
-                  {selectedProject.deadline && (
+                  {selectedProject.projectType === 'INTERNAL' || selectedProject.clientName === 'Internal' ? (
+                    <span className="font-semibold text-slate-700 dark:text-neutral-300">Internal Initiative</span>
+                  ) : (
+                    <span>Client: <strong className="text-teal-600 dark:text-teal-400">{selectedProject.clientName}</strong></span>
+                  )}
+                  {selectedProject.developmentPhase !== 'NON_DEVELOPMENT' && selectedProject.hasDevelopmentPhase !== false && selectedProject.deadline && (
                     <span>• Deadline: {new Date(selectedProject.deadline).toLocaleDateString()}</span>
                   )}
                 </div>
@@ -1205,38 +1216,45 @@ export default function ProjectsPage() {
       >
         <form onSubmit={handleSaveProject} className="space-y-4">
           {/* Project Classification: Client vs Internal & Development vs Non-Dev */}
-          <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-[#101724]/90 border border-slate-200 dark:border-[#1e2a3c] space-y-3 shadow-xs">
-            <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-[#1e2a3c]/70 pb-2">
-              <span className="text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider">
-                Project Classification
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 dark:border-[#1e2a3c] pb-2.5">
+              <span className="text-[11px] font-bold text-slate-800 dark:text-neutral-200 tracking-wider uppercase">
+                Initiative Setup
               </span>
-              <button
-                type="button"
-                onClick={() => setFormIsBillable(!formIsBillable)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition flex items-center gap-1 cursor-pointer ${
-                  formIsBillable
-                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
-                    : 'bg-slate-100 text-slate-500 dark:bg-[#151d2a] dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c]'
-                }`}
-              >
-                <DollarSign className="w-3 h-3" />
-                <span>{formIsBillable ? 'Billable Project' : 'Non-Billable'}</span>
-              </button>
+              {formProjectType === 'INTERNAL' ? (
+                <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-200/60 dark:bg-[#1a2436] text-[11px] font-medium text-slate-600 dark:text-neutral-400 border border-slate-300/40 dark:border-[#222e42]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-neutral-500" />
+                  <span>Internal (Non-Billable)</span>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setFormIsBillable(!formIsBillable)}
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border transition flex items-center gap-1.5 cursor-pointer ${
+                    formIsBillable
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                      : 'bg-slate-100 text-slate-500 dark:bg-[#1a2436] dark:text-neutral-400 border-slate-200 dark:border-[#222e42]'
+                  }`}
+                >
+                  <DollarSign className="w-3 h-3" />
+                  <span>{formIsBillable ? 'Billable to Client' : 'Non-Billable'}</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5 uppercase tracking-wider">
-                  Project Type
+                  Project Scope
                 </label>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/50 dark:bg-[#0b1019] border border-slate-200 dark:border-[#1e2a3c]">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#0b1019] border border-slate-200 dark:border-[#1e2a3c]">
                   <button
                     type="button"
                     onClick={() => {
                       setFormProjectType('CLIENT');
                       setFormIsBillable(true);
                     }}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formProjectType === 'CLIENT'
                         ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
@@ -1249,10 +1267,11 @@ export default function ProjectsPage() {
                     type="button"
                     onClick={() => {
                       setFormProjectType('INTERNAL');
+                      setFormIsBillable(false);
                       setFormClientId('');
                       setFormClientName('Internal');
                     }}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formProjectType === 'INTERNAL'
                         ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
@@ -1266,9 +1285,9 @@ export default function ProjectsPage() {
 
               <div>
                 <label className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5 uppercase tracking-wider">
-                  Development Phase
+                  Work Nature
                 </label>
-                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/50 dark:bg-[#0b1019] border border-slate-200 dark:border-[#1e2a3c]">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/60 dark:bg-[#0b1019] border border-slate-200 dark:border-[#1e2a3c]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1277,7 +1296,7 @@ export default function ProjectsPage() {
                         setFormIsBillable(false);
                       }
                     }}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formDevPhase === 'NON_DEVELOPMENT'
                         ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
@@ -1289,7 +1308,7 @@ export default function ProjectsPage() {
                   <button
                     type="button"
                     onClick={() => setFormDevPhase('DEVELOPMENT')}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    className={`py-2 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formDevPhase === 'DEVELOPMENT'
                         ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
@@ -1303,11 +1322,11 @@ export default function ProjectsPage() {
             </div>
 
             {/* Helper summary */}
-            <div className="pt-0.5 text-xs">
-              <span className="text-slate-500 dark:text-neutral-400 text-[11px] flex items-center gap-1">
+            <div className="pt-0.5 text-xs text-slate-500 dark:text-neutral-400">
+              <span className="text-[11px] flex items-center gap-1.5">
                 {formDevPhase === 'DEVELOPMENT'
-                  ? '🛠️ Full dev initiative with milestones, tech stack, and task estimates.'
-                  : '⚡ Simple initiative (Meetings, Research, Approach, Design) with only name & description.'}
+                  ? '🛠️ Engineering project with milestones, tech stack, and developer task assignment.'
+                  : '⚡ Lightweight initiative (Meetings, Research, Client Approach, Design) with only name & notes.'}
               </span>
             </div>
           </div>
