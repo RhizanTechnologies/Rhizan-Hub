@@ -19,6 +19,7 @@ import nicheRoutes from './routes/nicheRoutes';
 import reportRoutes from './routes/reportRoutes';
 import standupRoutes from './routes/standupRoutes';
 import notificationRoutes from './routes/notificationRoutes';
+import operationRoutes from './routes/operationRoutes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -72,6 +73,7 @@ app.use('/api/niches', nicheRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/standups', standupRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/operations', operationRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {

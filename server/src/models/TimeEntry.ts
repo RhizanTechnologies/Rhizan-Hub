@@ -2,7 +2,9 @@ import mongoose, { Document, Schema, Types } from 'mongoose';
 
 export interface ITimeEntry extends Document {
   user: Types.ObjectId;
-  project: Types.ObjectId;
+  project?: Types.ObjectId;
+  operationTopic?: Types.ObjectId;
+  operationCategory?: string;
   task?: Types.ObjectId;
   description: string;
   date: Date;
@@ -19,7 +21,13 @@ export interface ITimeEntry extends Document {
 const TimeEntrySchema = new Schema<ITimeEntry>(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    project: { type: Schema.Types.ObjectId, ref: 'Project', required: true },
+    project: { type: Schema.Types.ObjectId, ref: 'Project', required: false },
+    operationTopic: { type: Schema.Types.ObjectId, ref: 'OperationTopic', required: false },
+    operationCategory: {
+      type: String,
+      enum: ['MEETING', 'RESEARCH', 'OUTREACH', 'HIRING', 'OPERATIONS', 'OTHER'],
+      required: false,
+    },
     task: { type: Schema.Types.ObjectId, ref: 'Task' },
     description: { type: String, default: '' },
     date: { type: Date, default: Date.now },
@@ -35,5 +43,6 @@ const TimeEntrySchema = new Schema<ITimeEntry>(
 
 TimeEntrySchema.index({ user: 1, date: -1 });
 TimeEntrySchema.index({ project: 1 });
+TimeEntrySchema.index({ operationTopic: 1 });
 
 export const TimeEntry = mongoose.model<ITimeEntry>('TimeEntry', TimeEntrySchema);

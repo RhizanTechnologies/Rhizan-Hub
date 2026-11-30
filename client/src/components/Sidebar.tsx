@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
   Download,
   BookOpen,
+  Briefcase,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useSidebar } from '@/context/SidebarContext';
@@ -31,6 +32,7 @@ const navItems = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
   { name: 'Tasks', href: '/tasks', icon: CheckSquare },
   { name: 'Projects', href: '/projects', icon: FolderKanban },
+  { name: 'Operations', href: '/operations', icon: Briefcase },
   { name: 'Clients', href: '/clients', icon: Building2 },
   { name: 'Client Outreach', href: '/approaches', icon: Compass },
   { name: 'Team', href: '/team', icon: Users },

@@ -6,7 +6,7 @@ import { AuthRequest, isExecutiveOrAdmin } from '../middlewares/auth';
 
 export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { userId, projectId, startDate, endDate, page, limit, pagination } = req.query;
+    const { userId, projectId, operationTopic, startDate, endDate, page, limit, pagination } = req.query;
     const filter: any = {};
 
     // By default, personal tracker only retrieves the authenticated user's entries.
@@ -25,6 +25,7 @@ export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<v
     }
 
     if (projectId && projectId !== 'ALL') filter.project = projectId;
+    if (operationTopic && operationTopic !== 'ALL') filter.operationTopic = operationTopic;
 
     if (startDate || endDate) {
       filter.date = {};
@@ -43,6 +44,7 @@ export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<v
         TimeEntry.find(filter)
           .populate('user', 'name email title avatar')
           .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
+          .populate('operationTopic', 'title category cadence description')
           .populate('task', 'title')
           .sort({ date: -1, createdAt: -1 })
           .skip(skip)
@@ -69,6 +71,7 @@ export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<v
     const entries = await TimeEntry.find(filter)
       .populate('user', 'name email title avatar')
       .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
+      .populate('operationTopic', 'title category cadence description')
       .populate('task', 'title')
       .sort({ date: -1, createdAt: -1 });
 
@@ -80,14 +83,33 @@ export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<v
 
 export const logTime = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { project, task, description, date, startTime, endTime, hours, minutes, billable, tag } = req.body;
+    const {
+      project,
+      operationTopic,
+      operationCategory,
+      task,
+      description,
+      date,
+      startTime,
+      endTime,
+      hours,
+      minutes,
+      billable,
+      tag,
+    } = req.body;
 
     const totalHours = Number(hours) || 0;
     const totalMinutes = Number(minutes) || 0;
 
+    // If logging an operation topic, time is non-billable by default
+    const isTopic = Boolean(operationTopic);
+    const resolvedBillable = isTopic ? false : billable !== undefined ? Boolean(billable) : true;
+
     const entry = await TimeEntry.create({
       user: req.user?.id,
-      project,
+      project: project || undefined,
+      operationTopic: operationTopic || undefined,
+      operationCategory: operationCategory || undefined,
       task: task || undefined,
       description: description || '',
       date: date ? new Date(date) : new Date(),
@@ -95,8 +117,8 @@ export const logTime = async (req: AuthRequest, res: Response): Promise<void> =>
       endTime,
       hours: totalHours,
       minutes: totalMinutes,
-      billable: billable !== undefined ? billable : true,
-      tag: tag || 'Development',
+      billable: resolvedBillable,
+      tag: tag || (isTopic ? 'Operations' : 'Development'),
     });
 
     if (task) {
@@ -109,6 +131,7 @@ export const logTime = async (req: AuthRequest, res: Response): Promise<void> =>
     const populated = await TimeEntry.findById(entry._id)
       .populate('user', 'name email title avatar')
       .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
+      .populate('operationTopic', 'title category cadence description')
       .populate('task', 'title');
 
     res.status(201).json(populated);
@@ -120,7 +143,20 @@ export const logTime = async (req: AuthRequest, res: Response): Promise<void> =>
 export const updateTimeEntry = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { project, task, description, date, startTime, endTime, hours, minutes, billable, tag } = req.body;
+    const {
+      project,
+      operationTopic,
+      operationCategory,
+      task,
+      description,
+      date,
+      startTime,
+      endTime,
+      hours,
+      minutes,
+      billable,
+      tag,
+    } = req.body;
 
     const existing = await TimeEntry.findById(id);
     if (!existing) {
@@ -136,10 +172,15 @@ export const updateTimeEntry = async (req: AuthRequest, res: Response): Promise<
       return;
     }
 
+    const isTopic = operationTopic !== undefined ? Boolean(operationTopic) : Boolean(existing.operationTopic);
+    const resolvedBillable = isTopic ? false : billable !== undefined ? Boolean(billable) : existing.billable;
+
     const updated = await TimeEntry.findByIdAndUpdate(
       id,
       {
-        project,
+        project: project || undefined,
+        operationTopic: operationTopic !== undefined ? operationTopic || null : undefined,
+        operationCategory: operationCategory !== undefined ? operationCategory || null : undefined,
         task: task || undefined,
         description,
         date: date ? new Date(date) : undefined,
@@ -147,13 +188,14 @@ export const updateTimeEntry = async (req: AuthRequest, res: Response): Promise<
         endTime,
         hours: Number(hours) || 0,
         minutes: Number(minutes) || 0,
-        billable: billable !== undefined ? billable : true,
+        billable: resolvedBillable,
         tag,
       },
       { new: true }
     )
       .populate('user', 'name email title avatar')
       .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
+      .populate('operationTopic', 'title category cadence description')
       .populate('task', 'title');
 
     res.json(updated);

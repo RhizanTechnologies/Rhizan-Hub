@@ -6,7 +6,7 @@ import { Modal } from '@/components/Modal';
 import { CustomSelect } from '@/components/CustomSelect';
 import { useAuth } from '@/context/AuthContext';
 import { useAlert } from '@/context/AlertContext';
-import { TimeEntry, Project, Task, WeeklyTeamMemberSummary } from '@/types';
+import { TimeEntry, Project, Task, WeeklyTeamMemberSummary, OperationTopic } from '@/types';
 import { apiFetch } from '@/lib/api';
 import {
   Play,
@@ -67,8 +67,10 @@ export default function TimeTrackingPage() {
   // Top Bar Form fields
   const [description, setDescription] = useState('');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [selectedOperationTopicId, setSelectedOperationTopicId] = useState<string>('');
   const [selectedTaskId, setSelectedTaskId] = useState<string>('');
   const [isBillable, setIsBillable] = useState(true);
+  const [operationTopics, setOperationTopics] = useState<OperationTopic[]>([]);
 
   // Manual Entry Form fields
   const [manualDate, setManualDate] = useState<string>(new Date().toISOString().split('T')[0]);
@@ -336,10 +338,11 @@ export default function TimeTrackingPage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const [entriesData, projectsData, tasksData] = await Promise.all([
+      const [entriesData, projectsData, tasksData, operationsData] = await Promise.all([
         apiFetch<any>('/time?userId=me'),
         apiFetch<Project[]>('/projects'),
         apiFetch<any>('/tasks'),
+        apiFetch<OperationTopic[]>('/operations'),
       ]);
 
       if (entriesData) {
@@ -353,6 +356,9 @@ export default function TimeTrackingPage() {
         const loadedTasks = Array.isArray(tasksData) ? tasksData : (tasksData.tasks || []);
         setTasks(loadedTasks);
       }
+      if (operationsData) {
+        setOperationTopics(operationsData);
+      }
     } catch (err) {
       console.error('Failed to load time tracking data', err);
     } finally {
@@ -362,6 +368,24 @@ export default function TimeTrackingPage() {
 
   useEffect(() => {
     loadData();
+
+    // Check if redirected from Operations page with a preselected topic
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const topicId = params.get('topicId');
+      const action = params.get('action');
+      if (topicId) {
+        setSelectedOperationTopicId(topicId);
+        setSelectedProjectId('');
+        setSelectedTaskId('');
+        setIsBillable(false);
+        if (action === 'start') {
+          setTimeout(() => {
+            startTimer();
+          }, 350);
+        }
+      }
+    }
   }, []);
 
   // Check and restore active running timer from localStorage on mount
@@ -378,6 +402,7 @@ export default function TimeTrackingPage() {
           setActiveStartTimestamp(parsed.startTimestamp);
           if (parsed.description) setDescription(parsed.description);
           if (parsed.projectId) setSelectedProjectId(parsed.projectId);
+          if (parsed.operationTopicId) setSelectedOperationTopicId(parsed.operationTopicId);
           if (parsed.taskId) setSelectedTaskId(parsed.taskId);
           if (parsed.billable !== undefined) setIsBillable(parsed.billable);
 
@@ -403,16 +428,15 @@ export default function TimeTrackingPage() {
     setElapsedSeconds(0);
     setActiveStartTimestamp(now);
     setIsEditingStartTime(false);
-    setActiveStartTimestamp(now);
-    setIsEditingStartTime(false);
 
     const timerData = {
       isRunning: true,
       startTimestamp: now,
       description,
       projectId: selectedProjectId,
+      operationTopicId: selectedOperationTopicId,
       taskId: selectedTaskId,
-      billable: isBillable,
+      billable: selectedOperationTopicId ? false : isBillable,
     };
     localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timerData));
 
@@ -454,8 +478,8 @@ export default function TimeTrackingPage() {
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
 
-    if (!selectedProjectId) {
-      showAlert('Please choose a project before saving your time log.', { type: 'warning' });
+    if (!selectedProjectId && !selectedOperationTopicId) {
+      showAlert('Please choose a project or operations topic before saving your time log.', { type: 'warning' });
       return;
     }
 
@@ -463,16 +487,17 @@ export default function TimeTrackingPage() {
       const newEntry = await apiFetch<TimeEntry>('/time', {
         method: 'POST',
         body: JSON.stringify({
-          project: selectedProjectId,
+          project: selectedProjectId || undefined,
+          operationTopic: selectedOperationTopicId || undefined,
           task: selectedTaskId || undefined,
-          description: description.trim() || 'General task execution',
+          description: description.trim() || (selectedOperationTopicId ? 'Operations activity' : 'General task execution'),
           date: now.toISOString(),
           startTime: startTimeStr,
           endTime: endTimeStr,
           hours,
           minutes,
-          billable: isBillable,
-          tag: 'Development',
+          billable: selectedOperationTopicId ? false : isBillable,
+          tag: selectedOperationTopicId ? 'Operations' : 'Development',
         }),
       });
 
@@ -489,13 +514,22 @@ export default function TimeTrackingPage() {
 
   // RESTART PAST TIMER (Clockify Signature Feature ▶)
   const restartPastTimer = (entry: TimeEntry) => {
-    const projId = typeof entry.project === 'object' ? entry.project._id : entry.project;
-    const taskId = typeof entry.task === 'object' ? entry.task._id : entry.task;
+    const projId = typeof entry.project === 'object' ? entry.project?._id : entry.project;
+    const opTopicId = typeof entry.operationTopic === 'object' ? entry.operationTopic?._id : entry.operationTopic;
+    const taskId = typeof entry.task === 'object' ? entry.task?._id : entry.task;
 
     setDescription(entry.description || '');
-    if (projId) setSelectedProjectId(projId);
-    if (taskId) setSelectedTaskId(taskId);
-    if (entry.billable !== undefined) setIsBillable(entry.billable);
+    if (opTopicId) {
+      setSelectedOperationTopicId(opTopicId);
+      setSelectedProjectId('');
+      setSelectedTaskId('');
+      setIsBillable(false);
+    } else if (projId) {
+      setSelectedProjectId(projId);
+      setSelectedOperationTopicId('');
+      if (taskId) setSelectedTaskId(taskId);
+      if (entry.billable !== undefined) setIsBillable(entry.billable);
+    }
 
     // If a timer was already running, stop it first or restart
     if (isRunning) {
@@ -513,9 +547,10 @@ export default function TimeTrackingPage() {
       isRunning: true,
       startTimestamp: now,
       description: entry.description || '',
-      projectId: projId,
+      projectId: opTopicId ? '' : projId || '',
+      operationTopicId: opTopicId || '',
       taskId: taskId || '',
-      billable: entry.billable !== undefined ? entry.billable : true,
+      billable: opTopicId ? false : entry.billable !== undefined ? entry.billable : true,
     };
     localStorage.setItem(TIMER_STORAGE_KEY, JSON.stringify(timerData));
 
@@ -599,8 +634,8 @@ export default function TimeTrackingPage() {
   const handleManualAdd = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!selectedProjectId) {
-      showAlert('Please select a project before logging time.', { type: 'warning' });
+    if (!selectedProjectId && !selectedOperationTopicId) {
+      showAlert('Please select a project or operations topic before logging time.', { type: 'warning' });
       return;
     }
 
@@ -631,16 +666,17 @@ export default function TimeTrackingPage() {
       const newEntry = await apiFetch<TimeEntry>('/time', {
         method: 'POST',
         body: JSON.stringify({
-          project: selectedProjectId,
+          project: selectedProjectId || undefined,
+          operationTopic: selectedOperationTopicId || undefined,
           task: selectedTaskId || undefined,
-          description: description.trim() || 'Manual time record',
+          description: description.trim() || (selectedOperationTopicId ? 'Operations activity' : 'Manual time record'),
           date: targetDate,
           startTime: startTimeStr || undefined,
           endTime: endTimeStr || undefined,
           hours: hoursToSave,
           minutes: minutesToSave,
-          billable: isBillable,
-          tag: 'Development',
+          billable: selectedOperationTopicId ? false : isBillable,
+          tag: selectedOperationTopicId ? 'Operations' : 'Development',
         }),
       });
 
@@ -678,6 +714,7 @@ export default function TimeTrackingPage() {
   // EDIT TIME ENTRY STATE & HANDLERS
   const [editingEntry, setEditingEntry] = useState<TimeEntry | null>(null);
   const [editProject, setEditProject] = useState('');
+  const [editOperationTopic, setEditOperationTopic] = useState('');
   const [editTask, setEditTask] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editDate, setEditDate] = useState('');
@@ -690,6 +727,7 @@ export default function TimeTrackingPage() {
   const openEditEntry = (entry: TimeEntry) => {
     setEditingEntry(entry);
     setEditProject(entry.project?._id || '');
+    setEditOperationTopic(entry.operationTopic?._id || '');
     setEditTask(entry.task?._id || '');
     setEditDescription(entry.description || '');
     setEditDate(entry.date ? new Date(entry.date).toISOString().split('T')[0] : '');
@@ -705,18 +743,20 @@ export default function TimeTrackingPage() {
     if (!editingEntry) return;
 
     try {
+      const isOp = Boolean(editOperationTopic);
       const updated = await apiFetch<TimeEntry>(`/time/${editingEntry._id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          project: editProject || undefined,
-          task: editTask || undefined,
+          project: isOp ? null : editProject || undefined,
+          operationTopic: editOperationTopic || null,
+          task: isOp ? null : editTask || undefined,
           description: editDescription.trim(),
           date: editDate ? new Date(editDate).toISOString() : undefined,
           hours: Number(editHours) || 0,
           minutes: Number(editMinutes) || 0,
           startTime: editStartTime || undefined,
           endTime: editEndTime || undefined,
-          billable: editBillable,
+          billable: isOp ? false : editBillable,
         }),
       });
 
@@ -750,11 +790,18 @@ export default function TimeTrackingPage() {
 
   // Filter Entries for Current User and Filter Controls
   const filteredEntries = myEntries.filter((entry) => {
-    // Project filter
+    // Project or Operation filter
     if (projectFilter !== 'ALL') {
-      const pId = typeof entry.project === 'object' ? entry.project?._id : entry.project;
-      if (pId !== projectFilter && entry.project?.name !== projectFilter) {
-        return false;
+      if (projectFilter.startsWith('op_')) {
+        const opId = projectFilter.replace('op_', '');
+        const entryOpId =
+          typeof entry.operationTopic === 'object' ? entry.operationTopic?._id : entry.operationTopic;
+        if (entryOpId !== opId) return false;
+      } else {
+        const pId = typeof entry.project === 'object' ? entry.project?._id : entry.project;
+        if (pId !== projectFilter && entry.project?.name !== projectFilter) {
+          return false;
+        }
       }
     }
 
@@ -764,7 +811,8 @@ export default function TimeTrackingPage() {
       const matchDesc = entry.description?.toLowerCase().includes(q);
       const matchProj = entry.project?.name?.toLowerCase().includes(q);
       const matchTask = entry.task?.title?.toLowerCase().includes(q);
-      if (!matchDesc && !matchProj && !matchTask) return false;
+      const matchOp = entry.operationTopic?.title?.toLowerCase().includes(q);
+      if (!matchDesc && !matchProj && !matchTask && !matchOp) return false;
     }
 
     // Date Range Filter
@@ -802,6 +850,8 @@ export default function TimeTrackingPage() {
     projectName: string;
     clientName?: string;
     projectType?: string;
+    isOperation?: boolean;
+    operationCategory?: string;
     isBillable: boolean;
     taskId: string;
     taskTitle: string;
@@ -819,9 +869,10 @@ export default function TimeTrackingPage() {
     const map = new Map<string, TaskSessionGroup>();
 
     entries.forEach((entry) => {
-      const projId = entry.project?._id || entry.project?.name || 'none';
-      const projName = entry.project?.name || 'Project';
-      const clientName = entry.project?.clientName;
+      const isOp = Boolean(entry.operationTopic);
+      const projId = isOp ? `op_${entry.operationTopic?._id}` : entry.project?._id || entry.project?.name || 'none';
+      const projName = isOp ? entry.operationTopic?.title || 'Operations' : entry.project?.name || 'Project';
+      const clientName = isOp ? 'Company Operations' : entry.project?.clientName;
       const taskId = entry.task?._id || '';
       const taskTitle = entry.task?.title || '';
       const desc = (entry.description || '').trim();
@@ -836,7 +887,9 @@ export default function TimeTrackingPage() {
           projectName: projName,
           clientName,
           projectType: entry.project?.projectType,
-          isBillable: entry.billable !== false,
+          isOperation: isOp,
+          operationCategory: entry.operationTopic?.category,
+          isBillable: isOp ? false : entry.billable !== false,
           taskId,
           taskTitle,
           description: desc,
@@ -1204,43 +1257,60 @@ export default function TimeTrackingPage() {
                   />
                 </div>
 
-                {/* Project Selector */}
-                <div className="w-full lg:w-60 xl:w-72 shrink-0">
+                {/* Project or Operations Selector */}
+                <div className="w-full lg:w-64 xl:w-80 shrink-0">
                   <CustomSelect
-                    value={selectedProjectId}
+                    value={selectedOperationTopicId ? `op_${selectedOperationTopicId}` : selectedProjectId || ''}
                     onChange={(val) => {
-                      setSelectedProjectId(val);
-                      setSelectedTaskId('');
-                      const found = projects.find((p) => p._id === val);
-                      if (found && found.isBillable !== undefined) {
-                        setIsBillable(found.isBillable);
+                      if (val && String(val).startsWith('op_')) {
+                        const opId = String(val).replace('op_', '');
+                        setSelectedOperationTopicId(opId);
+                        setSelectedProjectId('');
+                        setSelectedTaskId('');
+                        setIsBillable(false);
+                      } else if (val) {
+                        setSelectedProjectId(String(val));
+                        setSelectedOperationTopicId('');
+                        setSelectedTaskId('');
+                        const found = projects.find((p) => p._id === val);
+                        if (found && found.isBillable !== undefined) {
+                          setIsBillable(found.isBillable);
+                        }
+                      } else {
+                        setSelectedProjectId('');
+                        setSelectedOperationTopicId('');
+                        setSelectedTaskId('');
                       }
                     }}
-                    placeholder="-- Choose Project --"
+                    placeholder="-- Project / Operation (None) --"
                     options={[
-                      { value: '', label: '-- Choose Project (None) --' },
+                      { value: '', label: '-- No Project / Operations --' },
                       ...projects.map((p) => ({
                         value: p._id,
                         label: p.name,
-                        sublabel: `${p.clientName || 'Internal'} • ${
-                          p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false
-                            ? 'Non-Dev'
-                            : 'Dev'
-                        }${p.isBillable ? ' • $' : ''}`,
+                        sublabel: `${p.clientName || 'Internal'}${p.isBillable ? ' • $' : ''}`,
+                        group: 'Software Projects',
+                      })),
+                      ...operationTopics.map((op) => ({
+                        value: `op_${op._id}`,
+                        label: op.title,
+                        sublabel: op.category,
+                        group: 'Company Operations',
                       })),
                     ]}
                     className="rounded-2xl py-2.5 bg-slate-50 dark:bg-[#101724] border-slate-200 dark:border-[#1e2a3c]"
                   />
                 </div>
 
-                {/* Optional Task Selector */}
+                {/* Optional Task Selector (Projects ONLY) */}
                 <div className="w-full lg:w-48 xl:w-56 shrink-0">
                   <CustomSelect
                     value={selectedTaskId}
+                    disabled={Boolean(selectedOperationTopicId)}
                     onChange={(val) => setSelectedTaskId(val)}
-                    placeholder="-- Task (Optional) --"
+                    placeholder={selectedOperationTopicId ? '-- Operations Activity --' : '-- Task (Optional) --'}
                     options={[
-                      { value: '', label: '-- Task (Optional) --' },
+                      { value: '', label: selectedOperationTopicId ? '-- Operations Activity --' : '-- Task (Optional) --' },
                       ...projectTasks.map((t) => ({
                         value: t._id,
                         label: t.title,
@@ -1479,15 +1549,21 @@ export default function TimeTrackingPage() {
                       <span className="text-[11px] font-bold text-slate-500 dark:text-neutral-400 uppercase tracking-wider shrink-0">
                         Project:
                       </span>
-                      <div className="flex-1 sm:flex-none sm:w-48">
+                      <div className="flex-1 sm:flex-none sm:w-56">
                         <CustomSelect
                           value={projectFilter}
                           onChange={(val) => setProjectFilter(val)}
                           options={[
-                            { value: 'ALL', label: 'All Projects' },
+                            { value: 'ALL', label: 'All Projects & Operations' },
                             ...projects.map((p) => ({
                               value: p._id,
                               label: p.name,
+                              group: 'Software Projects',
+                            })),
+                            ...operationTopics.map((op) => ({
+                              value: `op_${op._id}`,
+                              label: op.title,
+                              group: 'Company Operations',
                             })),
                           ]}
                           size="sm"
@@ -1657,9 +1733,19 @@ export default function TimeTrackingPage() {
                                       </div>
 
                                       <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                        {/* Project Tag */}
-                                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] text-teal-700 dark:text-teal-300 font-medium">
-                                          <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
+                                        {/* Project or Operations Tag */}
+                                        <div
+                                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border font-medium ${
+                                            group.isOperation
+                                              ? 'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/20'
+                                              : 'bg-slate-100 dark:bg-[#101724] border-slate-200 dark:border-[#1e2a3c] text-teal-700 dark:text-teal-300'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-1.5 h-1.5 rounded-full ${
+                                              group.isOperation ? 'bg-indigo-500' : 'bg-teal-500'
+                                            }`}
+                                          />
                                           <span>{group.projectName}</span>
                                           {group.clientName && (
                                             <span className="text-slate-500 dark:text-neutral-400 font-normal">
@@ -2456,44 +2542,66 @@ export default function TimeTrackingPage() {
           <form onSubmit={handleUpdateEntry} className="space-y-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Project *
+                Project or Operation *
               </label>
               <CustomSelect
-                value={editProject}
+                value={editOperationTopic ? `op_${editOperationTopic}` : editProject || ''}
                 onChange={(val) => {
-                  setEditProject(val);
-                  setEditTask('');
+                  if (val && String(val).startsWith('op_')) {
+                    setEditOperationTopic(String(val).replace('op_', ''));
+                    setEditProject('');
+                    setEditTask('');
+                    setEditBillable(false);
+                  } else if (val) {
+                    setEditProject(String(val));
+                    setEditOperationTopic('');
+                    setEditTask('');
+                  } else {
+                    setEditProject('');
+                    setEditOperationTopic('');
+                    setEditTask('');
+                  }
                 }}
-                placeholder="Select Project"
-                options={projects.map((p) => ({
-                  value: p._id,
-                  label: p.name,
-                  sublabel: p.clientName,
-                }))}
+                placeholder="Select Project or Operation"
+                options={[
+                  ...projects.map((p) => ({
+                    value: p._id,
+                    label: p.name,
+                    sublabel: p.clientName,
+                    group: 'Software Projects',
+                  })),
+                  ...operationTopics.map((op) => ({
+                    value: `op_${op._id}`,
+                    label: op.title,
+                    sublabel: op.category,
+                    group: 'Company Operations',
+                  })),
+                ]}
               />
             </div>
 
-            {tasks.filter((t) => (t.project as any)?._id === editProject || (t.project as any) === editProject).length > 0 && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                  Associated Task (Optional)
-                </label>
-                <CustomSelect
-                  value={editTask}
-                  onChange={(val) => setEditTask(val)}
-                  placeholder="No task linked"
-                  options={[
-                    { value: '', label: 'No task linked' },
-                    ...tasks
-                      .filter((t) => (t.project as any)?._id === editProject || (t.project as any) === editProject)
-                      .map((t) => ({
-                        value: t._id,
-                        label: t.title,
-                      })),
-                  ]}
-                />
-              </div>
-            )}
+            {!editOperationTopic &&
+              tasks.filter((t) => (t.project as any)?._id === editProject || (t.project as any) === editProject).length > 0 && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Associated Task (Optional)
+                  </label>
+                  <CustomSelect
+                    value={editTask}
+                    onChange={(val) => setEditTask(val)}
+                    placeholder="No task linked"
+                    options={[
+                      { value: '', label: 'No task linked' },
+                      ...tasks
+                        .filter((t) => (t.project as any)?._id === editProject || (t.project as any) === editProject)
+                        .map((t) => ({
+                          value: t._id,
+                          label: t.title,
+                        })),
+                    ]}
+                  />
+                </div>
+              )}
 
             <div>
               <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">

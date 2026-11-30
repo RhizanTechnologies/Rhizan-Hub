@@ -61,11 +61,31 @@ export interface Task {
   updatedAt: string;
 }
 
+export type OperationCategory = 'MEETING' | 'RESEARCH' | 'OUTREACH' | 'HIRING' | 'OPERATIONS' | 'OTHER';
+export type OperationCadence = 'ONGOING' | 'ACTIVE' | 'ARCHIVED';
+
+export interface OperationTopic {
+  _id: string;
+  title: string;
+  category: OperationCategory;
+  cadence: OperationCadence;
+  description?: string;
+  links?: { title: string; url: string }[];
+  totalHoursLogged?: number;
+  totalMinutesLogged?: number;
+  weekHoursLogged?: number;
+  weekMinutesLogged?: number;
+  totalEntriesCount?: number;
+  createdBy?: User | string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface TimeEntry {
   _id: string;
   id?: string;
   user: User;
-  project: {
+  project?: {
     _id: string;
     name: string;
     clientName?: string;
@@ -74,6 +94,8 @@ export interface TimeEntry {
     developmentPhase?: DevelopmentPhase;
     hasDevelopmentPhase?: boolean;
   };
+  operationTopic?: OperationTopic;
+  operationCategory?: OperationCategory;
   task?: {
     _id: string;
     title: string;
