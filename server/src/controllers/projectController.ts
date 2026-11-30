@@ -70,6 +70,10 @@ export const createProject = async (req: AuthRequest, res: Response): Promise<vo
       clientName,
       clientId,
       description,
+      projectType,
+      isBillable,
+      developmentPhase,
+      hasDevelopmentPhase,
       lead,
       members,
       techStack,
@@ -82,7 +86,20 @@ export const createProject = async (req: AuthRequest, res: Response): Promise<vo
       milestones,
     } = req.body;
 
-    let resolvedClientName = clientName || 'Internal';
+    const resolvedProjectType = projectType || (clientId ? 'CLIENT' : 'INTERNAL');
+    const resolvedHasDevPhase =
+      hasDevelopmentPhase !== undefined
+        ? Boolean(hasDevelopmentPhase)
+        : developmentPhase === 'NON_DEVELOPMENT'
+        ? false
+        : true;
+    const resolvedDevPhase = resolvedHasDevPhase ? 'DEVELOPMENT' : 'NON_DEVELOPMENT';
+    const resolvedIsBillable =
+      isBillable !== undefined
+        ? Boolean(isBillable)
+        : resolvedProjectType === 'CLIENT';
+
+    let resolvedClientName = clientName || (resolvedProjectType === 'INTERNAL' ? 'Internal' : 'Client');
     if (clientId) {
       const client = await Client.findById(clientId);
       if (client) {
@@ -101,6 +118,10 @@ export const createProject = async (req: AuthRequest, res: Response): Promise<vo
       clientName: resolvedClientName,
       clientId: clientId || undefined,
       description: description || '',
+      projectType: resolvedProjectType,
+      isBillable: resolvedIsBillable,
+      developmentPhase: resolvedDevPhase,
+      hasDevelopmentPhase: resolvedHasDevPhase,
       lead: lead || undefined,
       members: resolvedMembers,
       techStack: Array.isArray(techStack) ? techStack : [],
@@ -208,6 +229,18 @@ export const updateProject = async (req: AuthRequest, res: Response): Promise<vo
       if (!req.body.members.some((m: any) => m.toString() === req.body.lead.toString())) {
         req.body.members.push(req.body.lead);
       }
+    }
+
+    if (req.body.developmentPhase !== undefined || req.body.hasDevelopmentPhase !== undefined) {
+      const hasDev = req.body.hasDevelopmentPhase !== undefined
+        ? Boolean(req.body.hasDevelopmentPhase)
+        : req.body.developmentPhase !== 'NON_DEVELOPMENT';
+      req.body.hasDevelopmentPhase = hasDev;
+      req.body.developmentPhase = hasDev ? 'DEVELOPMENT' : 'NON_DEVELOPMENT';
+    }
+
+    if (req.body.isBillable !== undefined) {
+      req.body.isBillable = Boolean(req.body.isBillable);
     }
 
     const project = await Project.findByIdAndUpdate(id, req.body, { new: true })

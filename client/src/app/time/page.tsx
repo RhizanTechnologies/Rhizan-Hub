@@ -126,7 +126,7 @@ export default function TimeTrackingPage() {
     return `${hrs}:${mins}`;
   };
 
-  // Convert any time string (12h or 24h) into standard 24h HH:mm format
+  // Convert any time string (24h or 12h) into standard 24h HH:mm format for input elements
   const to24Hour = (timeStr?: string): string => {
     if (!timeStr) return '';
     const trimmed = timeStr.trim();
@@ -144,6 +144,44 @@ export default function TimeTrackingPage() {
       return `${h.toString().padStart(2, '0')}:${m}`;
     }
     return trimmed;
+  };
+
+  // Convert any time string (24h or 12h) to clean 12h format: hh:mm AM/PM for user-facing UI
+  const to12Hour = (timeStr?: string): string => {
+    if (!timeStr) return '';
+    const trimmed = timeStr.trim();
+    const match12 = trimmed.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (match12) {
+      let h = parseInt(match12[1], 10);
+      const m = match12[2];
+      const ampm = match12[3].toUpperCase();
+      return `${h.toString().padStart(2, '0')}:${m} ${ampm}`;
+    }
+    const match24 = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (match24) {
+      let h = parseInt(match24[1], 10);
+      const m = match24[2];
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12;
+      if (h === 0) h = 12;
+      return `${h.toString().padStart(2, '0')}:${m} ${ampm}`;
+    }
+    return trimmed;
+  };
+
+  // Grouped task sessions state for collapse / expand
+  const [expandedGroupKeys, setExpandedGroupKeys] = useState<Set<string>>(new Set());
+
+  const toggleGroupExpand = (groupKey: string) => {
+    setExpandedGroupKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
   };
 
   // Calculate hours and minutes duration between two 24h HH:mm time strings
@@ -767,6 +805,82 @@ export default function TimeTrackingPage() {
     entries: TimeEntry[];
   }
 
+  interface TaskSessionGroup {
+    groupKey: string;
+    projectId: string;
+    projectName: string;
+    clientName?: string;
+    projectType?: string;
+    isBillable: boolean;
+    taskId: string;
+    taskTitle: string;
+    description: string;
+    entries: TimeEntry[];
+    count: number;
+    totalMinutes: number;
+    totalHours: number;
+    totalRemMinutes: number;
+    earliestStartTime?: string;
+    latestEndTime?: string;
+  }
+
+  const groupEntriesByTask = (entries: TimeEntry[], dateKey: string): TaskSessionGroup[] => {
+    const map = new Map<string, TaskSessionGroup>();
+
+    entries.forEach((entry) => {
+      const projId = entry.project?._id || entry.project?.name || 'none';
+      const projName = entry.project?.name || 'Project';
+      const clientName = entry.project?.clientName;
+      const taskId = entry.task?._id || '';
+      const taskTitle = entry.task?.title || '';
+      const desc = (entry.description || '').trim();
+
+      const key = `${dateKey}___${projId}___${taskId}___${desc.toLowerCase()}`;
+      const entryMins = (entry.hours || 0) * 60 + (entry.minutes || 0);
+
+      if (!map.has(key)) {
+        map.set(key, {
+          groupKey: key,
+          projectId: projId,
+          projectName: projName,
+          clientName,
+          projectType: entry.project?.projectType,
+          isBillable: entry.billable !== false,
+          taskId,
+          taskTitle,
+          description: desc,
+          entries: [entry],
+          count: 1,
+          totalMinutes: entryMins,
+          totalHours: Math.floor(entryMins / 60),
+          totalRemMinutes: entryMins % 60,
+          earliestStartTime: entry.startTime,
+          latestEndTime: entry.endTime,
+        });
+      } else {
+        const g = map.get(key)!;
+        g.entries.push(entry);
+        g.count += 1;
+        g.totalMinutes += entryMins;
+        g.totalHours = Math.floor(g.totalMinutes / 60);
+        g.totalRemMinutes = g.totalMinutes % 60;
+
+        if (entry.startTime) {
+          if (!g.earliestStartTime || entry.startTime < g.earliestStartTime) {
+            g.earliestStartTime = entry.startTime;
+          }
+        }
+        if (entry.endTime) {
+          if (!g.latestEndTime || entry.endTime > g.latestEndTime) {
+            g.latestEndTime = entry.endTime;
+          }
+        }
+      }
+    });
+
+    return Array.from(map.values());
+  };
+
   const groupedDays: DayGroup[] = React.useMemo(() => {
     const groups: { [key: string]: DayGroup } = {};
 
@@ -1019,12 +1133,20 @@ export default function TimeTrackingPage() {
                     onChange={(val) => {
                       setSelectedProjectId(val);
                       setSelectedTaskId('');
+                      const found = projects.find((p) => p._id === val);
+                      if (found && found.isBillable !== undefined) {
+                        setIsBillable(found.isBillable);
+                      }
                     }}
                     placeholder="-- Choose Project --"
                     options={projects.map((p) => ({
                       value: p._id,
                       label: p.name,
-                      sublabel: p.clientName || 'Internal',
+                      sublabel: `${p.clientName || 'Internal'} • ${
+                        p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false
+                          ? 'Non-Dev'
+                          : 'Dev'
+                      }${p.isBillable ? ' • $' : ''}`,
                     }))}
                     className="rounded-2xl py-2.5 bg-slate-50 dark:bg-[#101724] border-slate-200 dark:border-[#1e2a3c]"
                   />
@@ -1226,6 +1348,59 @@ export default function TimeTrackingPage() {
                   </span>
                 </div>
               )}
+
+              {/* Quick Select Project Chips for Meetings, Client Approach, Research, etc. */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100 dark:border-[#1e2a3c]/70">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500 mr-1 flex items-center gap-1 shrink-0">
+                  <Sparkles className="w-3 h-3 text-teal-500" />
+                  <span>Quick Pick:</span>
+                </span>
+                {projects
+                  .filter(
+                    (p) =>
+                      p.projectType === 'INTERNAL' ||
+                      p.developmentPhase === 'NON_DEVELOPMENT' ||
+                      ['meetings', 'client approach', 'market research', 'design', 'rhizan'].includes(
+                        p.name.toLowerCase()
+                      )
+                  )
+                  .map((p) => {
+                    const isSelected = selectedProjectId === p._id;
+                    const isNonDev =
+                      p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false;
+                    return (
+                      <button
+                        key={p._id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProjectId(p._id);
+                          setSelectedTaskId('');
+                          if (p.isBillable !== undefined) {
+                            setIsBillable(p.isBillable);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition cursor-pointer flex items-center gap-1.5 ${
+                          isSelected
+                            ? 'bg-teal-600 text-white border-teal-500 shadow-sm'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#101724] dark:hover:bg-[#192434] dark:text-neutral-300 dark:border-[#1e2a3c]'
+                        }`}
+                      >
+                        <span className="font-semibold">{p.name}</span>
+                        <span
+                          className={`text-[9px] px-1 py-0.2 rounded font-bold ${
+                            isSelected
+                              ? 'bg-white/20 text-white'
+                              : isNonDev
+                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                              : 'bg-teal-500/10 text-teal-600 dark:text-teal-400'
+                          }`}
+                        >
+                          {isNonDev ? 'Non-Dev' : 'Dev'}
+                        </span>
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
 
             {/* Filter and Search Ribbon */}
@@ -1373,142 +1548,336 @@ export default function TimeTrackingPage() {
                         </div>
                       </div>
 
-                      {/* Entries List for this Day */}
+                      {/* Entries List for this Day (Clockify-style task session grouping) */}
                       <div className="divide-y divide-slate-100 dark:divide-[#1e2a3c]">
-                        {dayGroup.entries.map((entry) => (
-                          <div
-                            key={entry._id}
-                            className="p-3.5 hover:bg-slate-50 dark:hover:bg-[#101724] transition flex flex-col md:flex-row md:items-center justify-between gap-3 group"
-                          >
-                            {/* Left: Description & Tags */}
-                            <div className="flex-1 min-w-0 space-y-1">
-                              <div className="flex items-center gap-2.5">
-                                <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
-                                  {entry.description || 'Task execution'}
-                                </span>
-                              </div>
+                        {(() => {
+                          const taskGroups = groupEntriesByTask(dayGroup.entries, dayGroup.dateKey);
 
-                              <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                                {/* Project Tag */}
-                                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] text-teal-700 dark:text-teal-300 font-medium">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
-                                  <span>{entry.project?.name || 'Project'}</span>
-                                  {entry.project?.clientName && (
-                                    <span className="text-slate-500 dark:text-neutral-400 font-normal">
-                                      • {entry.project.clientName}
+                          return taskGroups.map((group) => {
+                            const isMultiSession = group.count > 1;
+                            const isExpanded = expandedGroupKeys.has(group.groupKey);
+
+                            return (
+                              <div key={group.groupKey} className="transition">
+                                {/* Main Task Row */}
+                                <div
+                                  className={`p-3.5 hover:bg-slate-50 dark:hover:bg-[#101724] transition flex flex-col md:flex-row md:items-center justify-between gap-3 group ${
+                                    isExpanded ? 'bg-slate-50/50 dark:bg-[#101724]/60' : ''
+                                  }`}
+                                >
+                                  {/* Left: Session Count Badge (if multi-session) + Description & Tags */}
+                                  <div className="flex-1 min-w-0 flex items-start sm:items-center gap-3">
+                                    {isMultiSession && (
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleGroupExpand(group.groupKey)}
+                                        className="w-7 h-7 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-700 dark:bg-sky-900/40 dark:hover:bg-sky-900/60 dark:text-sky-300 border border-sky-300/80 dark:border-sky-600/50 font-bold text-xs flex items-center justify-center shrink-0 cursor-pointer shadow-xs transition active:scale-95 mt-0.5 sm:mt-0"
+                                        title={`Worked ${group.count} times on this task today. Click to ${
+                                          isExpanded ? 'collapse' : 'expand'
+                                        } sessions`}
+                                      >
+                                        {group.count}
+                                      </button>
+                                    )}
+
+                                    <div className="flex-1 min-w-0 space-y-1">
+                                      <div className="flex items-center gap-2">
+                                        <span
+                                          onClick={() => isMultiSession && toggleGroupExpand(group.groupKey)}
+                                          className={`text-xs font-semibold text-slate-900 dark:text-white truncate ${
+                                            isMultiSession ? 'cursor-pointer hover:text-teal-600 dark:hover:text-teal-300' : ''
+                                          }`}
+                                        >
+                                          {group.description || group.taskTitle || 'Task execution'}
+                                        </span>
+                                        {isMultiSession && (
+                                          <span className="text-[10px] text-slate-400 dark:text-neutral-500 font-normal shrink-0">
+                                            ({group.count} sessions)
+                                          </span>
+                                        )}
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                        {/* Project Tag */}
+                                        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] text-teal-700 dark:text-teal-300 font-medium">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-teal-500" />
+                                          <span>{group.projectName}</span>
+                                          {group.clientName && (
+                                            <span className="text-slate-500 dark:text-neutral-400 font-normal">
+                                              • {group.clientName}
+                                            </span>
+                                          )}
+                                        </div>
+
+                                        {/* Task Tag if linked */}
+                                        {group.taskTitle && (
+                                          <span className="text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-[#101724] px-2 py-0.5 rounded border border-slate-200 dark:border-[#1e2a3c]">
+                                            Task: {group.taskTitle}
+                                          </span>
+                                        )}
+
+                                        {/* Billable indicator */}
+                                        {group.isBillable && (
+                                          <span
+                                            className="text-emerald-700 dark:text-emerald-400 font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px]"
+                                            title="Billable time"
+                                          >
+                                            $
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+                                  </div>
+
+                                  {/* Right: Time Range, Duration, Restart & Delete */}
+                                  <div className="flex items-center justify-between md:justify-end gap-2.5 sm:gap-4 shrink-0">
+                                    {isMultiSession ? (
+                                      /* Multi-session overall time range */
+                                      <button
+                                        type="button"
+                                        onClick={() => toggleGroupExpand(group.groupKey)}
+                                        className="group/time flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-[#101724] hover:bg-slate-100 dark:hover:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c] hover:border-teal-500/40 border-l border-l-dotted border-l-slate-300 dark:border-l-teal-500/30 transition text-left cursor-pointer"
+                                        title={`Overall span for ${group.count} sessions today. Click to ${
+                                          isExpanded ? 'collapse' : 'expand'
+                                        }`}
+                                      >
+                                        <span className="font-mono text-xs text-slate-700 dark:text-neutral-300 group-hover/time:text-teal-600 dark:group-hover/time:text-teal-300 font-medium tracking-wider">
+                                          {to12Hour(group.earliestStartTime) || '--:--'}&nbsp;&nbsp;-&nbsp;&nbsp;
+                                          {to12Hour(group.latestEndTime) || '--:--'}
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      /* Single session time range (Inline Editable) */
+                                      (() => {
+                                        const entry = group.entries[0];
+                                        return editingTimeEntryId === entry._id ? (
+                                          <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-[#101724] border border-teal-500/50 rounded-xl px-2 py-1 shadow-md">
+                                            <input
+                                              type="time"
+                                              value={inlineStartTime}
+                                              onChange={(e) => setInlineStartTime(e.target.value)}
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter') saveInlineTimeRange(entry._id);
+                                                if (e.key === 'Escape') setEditingTimeEntryId(null);
+                                              }}
+                                              className="bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] text-slate-900 dark:text-white text-xs font-mono rounded px-1.5 py-0.5 outline-none focus:border-teal-500"
+                                              autoFocus
+                                            />
+                                            <span className="text-slate-400 dark:text-neutral-400 font-mono text-xs">-</span>
+                                            <input
+                                              type="time"
+                                              value={inlineEndTime}
+                                              onChange={(e) => setInlineEndTime(e.target.value)}
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter') saveInlineTimeRange(entry._id);
+                                                if (e.key === 'Escape') setEditingTimeEntryId(null);
+                                              }}
+                                              className="bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] text-slate-900 dark:text-white text-xs font-mono rounded px-1.5 py-0.5 outline-none focus:border-teal-500"
+                                            />
+                                            <button
+                                              type="button"
+                                              onClick={() => saveInlineTimeRange(entry._id)}
+                                              className="p-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white transition shadow-sm cursor-pointer ml-1"
+                                              title="Save start & end time"
+                                            >
+                                              <Check className="w-3.5 h-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setEditingTimeEntryId(null)}
+                                              className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 dark:bg-[#1e2a3c] dark:hover:bg-[#25334a] dark:text-neutral-400 dark:hover:text-white transition cursor-pointer"
+                                              title="Cancel"
+                                            >
+                                              <X className="w-3.5 h-3.5" />
+                                            </button>
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => startEditingTimeRange(entry)}
+                                            className="group/time flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-[#101724] hover:bg-slate-100 dark:hover:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c] hover:border-teal-500/40 border-l border-l-dotted border-l-slate-300 dark:border-l-teal-500/30 transition text-left cursor-pointer"
+                                            title="Click to edit start & end time"
+                                          >
+                                            <span className="font-mono text-xs text-slate-700 dark:text-neutral-300 group-hover/time:text-teal-600 dark:group-hover/time:text-teal-300 font-medium tracking-wider">
+                                              {to12Hour(entry.startTime) || '--:--'}&nbsp;&nbsp;-&nbsp;&nbsp;
+                                              {to12Hour(entry.endTime) || '--:--'}
+                                            </span>
+                                            <Pencil className="w-2.5 h-2.5 text-slate-400 group-hover/time:text-teal-600 dark:text-neutral-500 dark:group-hover/time:text-teal-400 opacity-0 group-hover/time:opacity-100 transition-opacity ml-0.5" />
+                                          </button>
+                                        );
+                                      })()
+                                    )}
+
+                                    {/* Duration */}
+                                    <span className="font-mono text-xs font-bold text-slate-900 dark:text-white min-w-[50px] text-right">
+                                      {formatDurationText(group.totalHours, group.totalRemMinutes)}
                                     </span>
-                                  )}
+
+                                    {/* Action Buttons */}
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => restartPastTimer(group.entries[0])}
+                                        className="p-1.5 rounded-lg bg-slate-100 hover:bg-teal-600 hover:text-white text-teal-600 dark:bg-[#101724] dark:hover:bg-teal-600 dark:text-teal-400 transition shadow-sm cursor-pointer"
+                                        title="Continue / restart this timer"
+                                      >
+                                        <Play className="w-3.5 h-3.5 fill-current" />
+                                      </button>
+
+                                      {!isMultiSession ? (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => openEditEntry(group.entries[0])}
+                                            className="p-1.5 rounded-lg hover:bg-teal-500/10 text-slate-400 hover:text-teal-600 dark:text-neutral-400 dark:hover:text-teal-400 transition cursor-pointer"
+                                            title="Edit time entry"
+                                          >
+                                            <Pencil className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => handleDeleteEntry(group.entries[0]._id)}
+                                            className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 dark:text-neutral-400 dark:hover:text-rose-400 transition cursor-pointer"
+                                            title="Delete time entry"
+                                          >
+                                            <Trash2 className="w-3.5 h-3.5" />
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => toggleGroupExpand(group.groupKey)}
+                                          className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#101724] text-slate-400 hover:text-slate-700 dark:hover:text-white transition cursor-pointer"
+                                          title={isExpanded ? 'Collapse sessions' : 'Expand sessions'}
+                                        >
+                                          <ChevronDown
+                                            className={`w-4 h-4 transition-transform duration-200 ${
+                                              isExpanded ? 'rotate-180 text-teal-600 dark:text-teal-400' : ''
+                                            }`}
+                                          />
+                                        </button>
+                                      )}
+                                    </div>
+                                  </div>
                                 </div>
 
-                                {/* Task Tag if linked */}
-                                {entry.task?.title && (
-                                  <span className="text-slate-600 dark:text-neutral-400 bg-slate-100 dark:bg-[#101724] px-2 py-0.5 rounded border border-slate-200 dark:border-[#1e2a3c]">
-                                    Task: {entry.task.title}
-                                  </span>
-                                )}
+                                {/* Expanded Sessions List (Clockify Style Detail View) */}
+                                {isMultiSession && isExpanded && (
+                                  <div className="bg-slate-50/70 dark:bg-[#101724]/70 border-t border-slate-200/80 dark:border-[#1e2a3c] divide-y divide-slate-200/60 dark:divide-[#1e2a3c]/60">
+                                    {group.entries.map((subEntry, subIdx) => (
+                                      <div
+                                        key={subEntry._id}
+                                        className="pl-8 sm:pl-12 pr-3.5 py-2.5 hover:bg-slate-100/70 dark:hover:bg-[#151d2a] transition flex flex-col md:flex-row md:items-center justify-between gap-2.5 group/sub"
+                                      >
+                                        <div className="flex-1 min-w-0 flex items-center gap-2">
+                                          <span className="w-1.5 h-1.5 rounded-full bg-slate-300 dark:bg-neutral-600 shrink-0" />
+                                          <span className="text-[11px] text-slate-700 dark:text-neutral-300 truncate">
+                                            {subEntry.description || group.description || 'Session execution'}
+                                          </span>
+                                          <span className="text-[10px] text-slate-400 dark:text-neutral-500 font-mono">
+                                            #{group.entries.length - subIdx}
+                                          </span>
+                                        </div>
 
-                                {/* Billable indicator */}
-                                {entry.billable !== false && (
-                                  <span className="text-emerald-700 dark:text-emerald-400 font-bold px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20 text-[10px]" title="Billable time">
-                                    $
-                                  </span>
+                                        <div className="flex items-center justify-between md:justify-end gap-2.5 sm:gap-4 shrink-0">
+                                          {/* Sub-entry Inline Editable Time Range in 12-hour format */}
+                                          {editingTimeEntryId === subEntry._id ? (
+                                            <div className="flex items-center gap-1.5 bg-white dark:bg-[#151d2a] border border-teal-500/50 rounded-xl px-2 py-1 shadow-md">
+                                              <input
+                                                type="time"
+                                                value={inlineStartTime}
+                                                onChange={(e) => setInlineStartTime(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') saveInlineTimeRange(subEntry._id);
+                                                  if (e.key === 'Escape') setEditingTimeEntryId(null);
+                                                }}
+                                                className="bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#222e42] text-slate-900 dark:text-white text-xs font-mono rounded px-1.5 py-0.5 outline-none focus:border-teal-500"
+                                                autoFocus
+                                              />
+                                              <span className="text-slate-400 dark:text-neutral-400 font-mono text-xs">-</span>
+                                              <input
+                                                type="time"
+                                                value={inlineEndTime}
+                                                onChange={(e) => setInlineEndTime(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                  if (e.key === 'Enter') saveInlineTimeRange(subEntry._id);
+                                                  if (e.key === 'Escape') setEditingTimeEntryId(null);
+                                                }}
+                                                className="bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#222e42] text-slate-900 dark:text-white text-xs font-mono rounded px-1.5 py-0.5 outline-none focus:border-teal-500"
+                                              />
+                                              <button
+                                                type="button"
+                                                onClick={() => saveInlineTimeRange(subEntry._id)}
+                                                className="p-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white transition shadow-sm cursor-pointer ml-1"
+                                                title="Save start & end time"
+                                              >
+                                                <Check className="w-3.5 h-3.5" />
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => setEditingTimeEntryId(null)}
+                                                className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 dark:bg-[#1e2a3c] dark:hover:bg-[#25334a] dark:text-neutral-400 dark:hover:text-white transition cursor-pointer"
+                                                title="Cancel"
+                                              >
+                                                <X className="w-3.5 h-3.5" />
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() => startEditingTimeRange(subEntry)}
+                                              className="group/subtime flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white dark:bg-[#151d2a] hover:bg-slate-50 dark:hover:bg-[#1a2332] border border-slate-200 dark:border-[#1e2a3c] hover:border-teal-500/40 transition text-left cursor-pointer"
+                                              title="Click to edit session start & end time"
+                                            >
+                                              <span className="font-mono text-[11px] text-slate-700 dark:text-neutral-300 group-hover/subtime:text-teal-600 dark:group-hover/subtime:text-teal-300 font-medium tracking-wider">
+                                                {to12Hour(subEntry.startTime) || '--:--'}&nbsp;&nbsp;-&nbsp;&nbsp;
+                                                {to12Hour(subEntry.endTime) || '--:--'}
+                                              </span>
+                                              <Pencil className="w-2.5 h-2.5 text-slate-400 group-hover/subtime:text-teal-600 dark:text-neutral-500 dark:group-hover/subtime:text-teal-400 opacity-0 group-hover/subtime:opacity-100 transition-opacity ml-0.5" />
+                                            </button>
+                                          )}
+
+                                          {/* Sub-entry Duration */}
+                                          <span className="font-mono text-[11px] font-bold text-slate-800 dark:text-neutral-200 min-w-[45px] text-right">
+                                            {formatDurationText(subEntry.hours, subEntry.minutes)}
+                                          </span>
+
+                                          {/* Sub-entry Actions */}
+                                          <div className="flex items-center gap-1">
+                                            <button
+                                              type="button"
+                                              onClick={() => restartPastTimer(subEntry)}
+                                              className="p-1 rounded-md bg-white hover:bg-teal-600 hover:text-white text-teal-600 border border-slate-200 dark:border-[#1e2a3c] dark:bg-[#151d2a] dark:hover:bg-teal-600 dark:text-teal-400 transition shadow-xs cursor-pointer"
+                                              title="Continue this timer"
+                                            >
+                                              <Play className="w-3 h-3 fill-current" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => openEditEntry(subEntry)}
+                                              className="p-1 rounded-md hover:bg-teal-500/10 text-slate-400 hover:text-teal-600 dark:text-neutral-400 dark:hover:text-teal-400 transition cursor-pointer"
+                                              title="Edit time entry"
+                                            >
+                                              <Pencil className="w-3 h-3" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteEntry(subEntry._id)}
+                                              className="p-1 rounded-md hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 dark:text-neutral-400 dark:hover:text-rose-400 transition cursor-pointer"
+                                              title="Delete time entry"
+                                            >
+                                              <Trash2 className="w-3 h-3" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
                                 )}
                               </div>
-                            </div>
-
-                            {/* Right: Time Range, Duration, Restart & Delete */}
-                            <div className="flex items-center justify-between md:justify-end gap-2.5 sm:gap-4 shrink-0">
-                              {/* Time Interval e.g. 18:17 - 19:29 (Clockify Style Inline Editable) */}
-                              {editingTimeEntryId === entry._id ? (
-                                <div className="flex items-center gap-1.5 bg-slate-50 dark:bg-[#101724] border border-teal-500/50 rounded-xl px-2 py-1 shadow-md">
-                                  <input
-                                    type="time"
-                                    value={inlineStartTime}
-                                    onChange={(e) => setInlineStartTime(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') saveInlineTimeRange(entry._id);
-                                      if (e.key === 'Escape') setEditingTimeEntryId(null);
-                                    }}
-                                    className="bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] text-slate-900 dark:text-white text-xs font-mono rounded px-1.5 py-0.5 outline-none focus:border-teal-500"
-                                    autoFocus
-                                  />
-                                  <span className="text-slate-400 dark:text-neutral-400 font-mono text-xs">-</span>
-                                  <input
-                                    type="time"
-                                    value={inlineEndTime}
-                                    onChange={(e) => setInlineEndTime(e.target.value)}
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter') saveInlineTimeRange(entry._id);
-                                      if (e.key === 'Escape') setEditingTimeEntryId(null);
-                                    }}
-                                    className="bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] text-slate-900 dark:text-white text-xs font-mono rounded px-1.5 py-0.5 outline-none focus:border-teal-500"
-                                  />
-                                  <button
-                                    type="button"
-                                    onClick={() => saveInlineTimeRange(entry._id)}
-                                    className="p-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white transition shadow-sm cursor-pointer ml-1"
-                                    title="Save start & end time"
-                                  >
-                                    <Check className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditingTimeEntryId(null)}
-                                    className="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-900 dark:bg-[#1e2a3c] dark:hover:bg-[#25334a] dark:text-neutral-400 dark:hover:text-white transition cursor-pointer"
-                                    title="Cancel"
-                                  >
-                                    <X className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => startEditingTimeRange(entry)}
-                                  className="group/time flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-50 dark:bg-[#101724] hover:bg-slate-100 dark:hover:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c] hover:border-teal-500/40 border-l border-l-dotted border-l-slate-300 dark:border-l-teal-500/30 transition text-left cursor-pointer"
-                                  title="Click to edit start & end time"
-                                >
-                                  <span className="font-mono text-xs text-slate-700 dark:text-neutral-300 group-hover/time:text-teal-600 dark:group-hover/time:text-teal-300 font-medium tracking-wider">
-                                    {to24Hour(entry.startTime) || '--:--'}&nbsp;&nbsp;-&nbsp;&nbsp;{to24Hour(entry.endTime) || '--:--'}
-                                  </span>
-                                  <Pencil className="w-2.5 h-2.5 text-slate-400 group-hover/time:text-teal-600 dark:text-neutral-500 dark:group-hover/time:text-teal-400 opacity-0 group-hover/time:opacity-100 transition-opacity ml-0.5" />
-                                </button>
-                              )}
-
-                              {/* Duration */}
-                              <span className="font-mono text-xs font-bold text-slate-900 dark:text-white min-w-[50px] text-right">
-                                {formatDurationText(entry.hours, entry.minutes)}
-                              </span>
-
-                              {/* Actions: Restart (▶), Edit (✎) & Delete (🗑) */}
-                              <div className="flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => restartPastTimer(entry)}
-                                  className="p-1.5 rounded-lg bg-slate-100 hover:bg-teal-600 hover:text-white text-teal-600 dark:bg-[#101724] dark:hover:bg-teal-600 dark:text-teal-400 transition shadow-sm cursor-pointer"
-                                  title="Continue / restart this timer"
-                                >
-                                  <Play className="w-3.5 h-3.5 fill-current" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openEditEntry(entry)}
-                                  className="p-1.5 rounded-lg hover:bg-teal-500/10 text-slate-400 hover:text-teal-600 dark:text-neutral-400 dark:hover:text-teal-400 transition cursor-pointer"
-                                  title="Edit time entry"
-                                >
-                                  <Pencil className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteEntry(entry._id)}
-                                  className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 hover:text-rose-500 dark:text-neutral-400 dark:hover:text-rose-400 transition cursor-pointer"
-                                  title="Delete time entry"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
+                            );
+                          });
+                        })()}
                       </div>
                     </div>
                   );
@@ -1962,7 +2331,7 @@ export default function TimeTrackingPage() {
                                 <div className="flex items-center gap-2 self-start sm:self-center shrink-0">
                                   {entry.startTime && entry.endTime && (
                                     <span className="text-[11px] font-mono text-slate-700 dark:text-neutral-300 bg-slate-100 dark:bg-[#101724] px-2 py-0.5 rounded border border-slate-200 dark:border-[#1e2a3c]">
-                                      {entry.startTime} – {entry.endTime}
+                                      {to12Hour(entry.startTime)} – {to12Hour(entry.endTime)}
                                     </span>
                                   )}
                                   <span className="text-xs font-mono font-bold text-teal-700 dark:text-teal-300 bg-teal-500/10 px-2.5 py-0.5 rounded-lg border border-teal-500/20">

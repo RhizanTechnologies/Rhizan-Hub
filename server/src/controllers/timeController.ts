@@ -42,7 +42,7 @@ export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<v
       const [entries, total] = await Promise.all([
         TimeEntry.find(filter)
           .populate('user', 'name email title avatar')
-          .populate('project', 'name clientName')
+          .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
           .populate('task', 'title')
           .sort({ date: -1, createdAt: -1 })
           .skip(skip)
@@ -68,7 +68,7 @@ export const getTimeEntries = async (req: AuthRequest, res: Response): Promise<v
 
     const entries = await TimeEntry.find(filter)
       .populate('user', 'name email title avatar')
-      .populate('project', 'name clientName')
+      .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
       .populate('task', 'title')
       .sort({ date: -1, createdAt: -1 });
 
@@ -108,7 +108,7 @@ export const logTime = async (req: AuthRequest, res: Response): Promise<void> =>
 
     const populated = await TimeEntry.findById(entry._id)
       .populate('user', 'name email title avatar')
-      .populate('project', 'name clientName')
+      .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
       .populate('task', 'title');
 
     res.status(201).json(populated);
@@ -153,7 +153,7 @@ export const updateTimeEntry = async (req: AuthRequest, res: Response): Promise<
       { new: true }
     )
       .populate('user', 'name email title avatar')
-      .populate('project', 'name clientName')
+      .populate('project', 'name clientName projectType isBillable developmentPhase hasDevelopmentPhase')
       .populate('task', 'title');
 
     res.json(updated);

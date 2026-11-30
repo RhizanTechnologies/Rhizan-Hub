@@ -1,5 +1,8 @@
 import mongoose, { Document, Schema, Types } from 'mongoose';
 
+export type ProjectType = 'CLIENT' | 'INTERNAL';
+export type DevelopmentPhase = 'DEVELOPMENT' | 'NON_DEVELOPMENT';
+
 export interface IProjectResourceLink {
   _id?: Types.ObjectId;
   title: string;
@@ -28,6 +31,10 @@ export interface IProject extends Document {
   clientName: string;
   clientId?: Types.ObjectId;
   description: string;
+  projectType: ProjectType;
+  isBillable: boolean;
+  developmentPhase: DevelopmentPhase;
+  hasDevelopmentPhase: boolean;
   lead?: Types.ObjectId;
   members: Types.ObjectId[];
   techStack?: string[];
@@ -83,6 +90,24 @@ const ProjectSchema = new Schema<IProject>(
     clientName: { type: String, default: 'Internal' },
     clientId: { type: Schema.Types.ObjectId, ref: 'Client' },
     description: { type: String, default: '' },
+    projectType: {
+      type: String,
+      enum: ['CLIENT', 'INTERNAL'],
+      default: 'CLIENT',
+    },
+    isBillable: {
+      type: Boolean,
+      default: true,
+    },
+    developmentPhase: {
+      type: String,
+      enum: ['DEVELOPMENT', 'NON_DEVELOPMENT'],
+      default: 'DEVELOPMENT',
+    },
+    hasDevelopmentPhase: {
+      type: Boolean,
+      default: true,
+    },
     lead: { type: Schema.Types.ObjectId, ref: 'User' },
     members: [{ type: Schema.Types.ObjectId, ref: 'User' }],
     techStack: [{ type: String, trim: true }],
@@ -106,5 +131,17 @@ const ProjectSchema = new Schema<IProject>(
   },
   { timestamps: true }
 );
+
+ProjectSchema.pre('save', function (next) {
+  if (this.developmentPhase === 'NON_DEVELOPMENT') {
+    this.hasDevelopmentPhase = false;
+  } else if (this.hasDevelopmentPhase === false) {
+    this.developmentPhase = 'NON_DEVELOPMENT';
+  } else {
+    this.hasDevelopmentPhase = true;
+    this.developmentPhase = 'DEVELOPMENT';
+  }
+  next();
+});
 
 export const Project = mongoose.model<IProject>('Project', ProjectSchema);

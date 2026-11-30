@@ -66,6 +66,10 @@ export interface TimeEntry {
     _id: string;
     name: string;
     clientName?: string;
+    projectType?: ProjectType;
+    isBillable?: boolean;
+    developmentPhase?: DevelopmentPhase;
+    hasDevelopmentPhase?: boolean;
   };
   task?: {
     _id: string;
@@ -150,12 +154,19 @@ export interface ProjectMilestone {
   completedAt?: string;
 }
 
+export type ProjectType = 'CLIENT' | 'INTERNAL';
+export type DevelopmentPhase = 'DEVELOPMENT' | 'NON_DEVELOPMENT';
+
 export interface Project {
   _id: string;
   name: string;
   clientName: string;
   clientId?: string | Client;
   description: string;
+  projectType?: ProjectType;
+  isBillable?: boolean;
+  developmentPhase?: DevelopmentPhase;
+  hasDevelopmentPhase?: boolean;
   lead?: User;
   members: User[];
   techStack?: string[];
@@ -263,25 +274,6 @@ export interface Approach {
   convertedClientId?: any;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface TimeEntry {
-  _id: string;
-  user: User;
-  project: {
-    _id: string;
-    name: string;
-    clientName?: string;
-  };
-  task?: {
-    _id: string;
-    title: string;
-  };
-  description: string;
-  date: string;
-  hours: number;
-  minutes: number;
-  createdAt: string;
 }
 
 export interface Activity {

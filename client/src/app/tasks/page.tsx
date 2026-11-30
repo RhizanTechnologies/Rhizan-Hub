@@ -1536,7 +1536,11 @@ export default function TasksPage() {
                   ...projects.map((p) => ({
                     value: p._id,
                     label: p.name,
-                    sublabel: p.clientName || 'Internal',
+                    sublabel: `${p.clientName || 'Internal'}${
+                      p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false
+                        ? ' • Non-Dev'
+                        : ' • Dev'
+                    }`,
                   })),
                 ]}
                 size="md"
@@ -1563,45 +1567,88 @@ export default function TasksPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
-              />
-            </div>
+          {(() => {
+            const currentProj = projects.find((p) => p._id === selectedProjectId);
+            const isNonDev =
+              currentProj?.developmentPhase === 'NON_DEVELOPMENT' || currentProj?.hasDevelopmentPhase === false;
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
-              <CustomSelect
-                value={priority}
-                onChange={(val) => setPriority(val as TaskPriority)}
-                options={[
-                  { value: 'LOW', label: '🟢 Low' },
-                  { value: 'MEDIUM', label: '🟡 Medium' },
-                  { value: 'HIGH', label: '🟠 High' },
-                  { value: 'URGENT', label: '🔴 Urgent' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
+            return isNonDev ? (
+              <div className="space-y-3">
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                  <span className="font-semibold">Note:</span>
+                  <span>
+                    <strong>{currentProj?.name}</strong> is a non-development initiative. This task is kept lightweight.
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date (Optional)</label>
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority (Optional)</label>
+                    <CustomSelect
+                      value={priority}
+                      onChange={(val) => setPriority(val as TaskPriority)}
+                      options={[
+                        { value: 'LOW', label: '🟢 Low' },
+                        { value: 'MEDIUM', label: '🟡 Medium' },
+                        { value: 'HIGH', label: '🟠 High' },
+                        { value: 'URGENT', label: '🔴 Urgent' },
+                      ]}
+                      size="md"
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Due Date</label>
+                  <input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500 min-w-0"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
-              <input
-                type="number"
-                min="0.5"
-                step="0.5"
-                value={estimatedHours}
-                onChange={(e) => setEstimatedHours(e.target.value)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500"
-              />
-            </div>
-          </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Priority</label>
+                  <CustomSelect
+                    value={priority}
+                    onChange={(val) => setPriority(val as TaskPriority)}
+                    options={[
+                      { value: 'LOW', label: '🟢 Low' },
+                      { value: 'MEDIUM', label: '🟡 Medium' },
+                      { value: 'HIGH', label: '🟠 High' },
+                      { value: 'URGENT', label: '🔴 Urgent' },
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">Est. Hours</label>
+                  <input
+                    type="number"
+                    min="0.5"
+                    step="0.5"
+                    value={estimatedHours}
+                    onChange={(e) => setEstimatedHours(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-xl text-sm sm:text-xs text-slate-900 dark:text-white focus:outline-none focus:border-teal-500"
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Subtasks Builder */}
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] space-y-2.5">
