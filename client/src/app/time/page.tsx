@@ -349,9 +349,6 @@ export default function TimeTrackingPage() {
       }
       if (projectsData) {
         setProjects(projectsData);
-        if (projectsData.length > 0 && !selectedProjectId) {
-          setSelectedProjectId(projectsData[0]._id);
-        }
       }
       if (tasksData) {
         const loadedTasks = Array.isArray(tasksData) ? tasksData : (tasksData.tasks || []);
@@ -458,12 +455,8 @@ export default function TimeTrackingPage() {
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
 
-    // Default project if none selected
-    const fallbackProjectId = selectedProjectId || (projects.length > 0 ? projects[0]._id : undefined);
-
-    if (!fallbackProjectId) {
-      showAlert('Please create or select a project before logging time.', { type: 'warning' });
-      setElapsedSeconds(0);
+    if (!selectedProjectId) {
+      showAlert('Please choose a project before saving your time log.', { type: 'warning' });
       return;
     }
 
@@ -471,7 +464,7 @@ export default function TimeTrackingPage() {
       const newEntry = await apiFetch<TimeEntry>('/time', {
         method: 'POST',
         body: JSON.stringify({
-          project: fallbackProjectId,
+          project: selectedProjectId,
           task: selectedTaskId || undefined,
           description: description.trim() || 'General task execution',
           date: now.toISOString(),
@@ -606,9 +599,8 @@ export default function TimeTrackingPage() {
   // LOG TIME IN MANUAL MODE
   const handleManualAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    const fallbackProjectId = selectedProjectId || (projects.length > 0 ? projects[0]._id : undefined);
 
-    if (!fallbackProjectId) {
+    if (!selectedProjectId) {
       showAlert('Please select a project before logging time.', { type: 'warning' });
       return;
     }
@@ -640,7 +632,7 @@ export default function TimeTrackingPage() {
       const newEntry = await apiFetch<TimeEntry>('/time', {
         method: 'POST',
         body: JSON.stringify({
-          project: fallbackProjectId,
+          project: selectedProjectId,
           task: selectedTaskId || undefined,
           description: description.trim() || 'Manual time record',
           date: targetDate,
@@ -1063,7 +1055,7 @@ export default function TimeTrackingPage() {
         {viewTab === 'TRACKER' ? (
           <>
             {/* CLOCKIFY TOP TIME TRACKER BAR */}
-            <div className="p-4 rounded-3xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] shadow-xl backdrop-blur-md space-y-3">
+            <div className="p-4 rounded-3xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] shadow-xl backdrop-blur-md space-y-3 relative z-20">
               {/* Tracker Mode Toggle & Billable Icon */}
               <div className="flex items-center justify-between text-xs pb-1">
                 <div className="flex items-center gap-2">
@@ -1139,15 +1131,18 @@ export default function TimeTrackingPage() {
                       }
                     }}
                     placeholder="-- Choose Project --"
-                    options={projects.map((p) => ({
-                      value: p._id,
-                      label: p.name,
-                      sublabel: `${p.clientName || 'Internal'} • ${
-                        p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false
-                          ? 'Non-Dev'
-                          : 'Dev'
-                      }${p.isBillable ? ' • $' : ''}`,
-                    }))}
+                    options={[
+                      { value: '', label: '-- Choose Project (None) --' },
+                      ...projects.map((p) => ({
+                        value: p._id,
+                        label: p.name,
+                        sublabel: `${p.clientName || 'Internal'} • ${
+                          p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false
+                            ? 'Non-Dev'
+                            : 'Dev'
+                        }${p.isBillable ? ' • $' : ''}`,
+                      })),
+                    ]}
                     className="rounded-2xl py-2.5 bg-slate-50 dark:bg-[#101724] border-slate-200 dark:border-[#1e2a3c]"
                   />
                 </div>
@@ -1404,7 +1399,7 @@ export default function TimeTrackingPage() {
             </div>
 
             {/* Filter and Search Ribbon */}
-            <div className="bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] rounded-2xl p-3 sm:p-3.5 space-y-3">
+            <div className="bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] rounded-2xl p-3 sm:p-3.5 space-y-3 relative z-10">
               <div className="flex items-center justify-between gap-2.5">
                 {/* Search Bar */}
                 <div className="relative flex-1">

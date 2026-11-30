@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, Check, Search, X } from 'lucide-react';
 
 export interface CustomSelectOption {
@@ -49,10 +50,21 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [openUpwards, setOpenUpwards] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [dropdownCoords, setDropdownCoords] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Automatically enable search if there are more than 7 options unless explicitly specified
   const isSearchable = searchable !== undefined ? searchable : options.length > 7;
@@ -65,7 +77,11 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
   // Close when clicking outside
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      const isInsideContainer = containerRef.current && containerRef.current.contains(target);
+      const isInsideDropdown = dropdownRef.current && dropdownRef.current.contains(target);
+
+      if (!isInsideContainer && !isInsideDropdown) {
         setIsOpen(false);
         setSearchQuery('');
       }
@@ -81,24 +97,40 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
     };
   }, [isOpen]);
 
-  // Detect available space below vs above to open upwards if near bottom
+  // Calculate and update dropdown screen coordinates
   useEffect(() => {
     if (isOpen && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      // If less than 240px below and more space above, open upwards
-      if (spaceBelow < 250 && spaceAbove > spaceBelow) {
-        setOpenUpwards(true);
-      } else {
-        setOpenUpwards(false);
-      }
+      const updateCoords = () => {
+        if (!triggerRef.current) return;
+        const rect = triggerRef.current.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const spaceAbove = rect.top;
+        const openUp = spaceBelow < 260 && spaceAbove > spaceBelow;
+        setOpenUpwards(openUp);
+
+        setDropdownCoords({
+          top: openUp ? rect.top - 6 : rect.bottom + 6,
+          left: align === 'right' ? rect.right : rect.left,
+          width: Math.max(rect.width, 210),
+        });
+      };
+
+      updateCoords();
+      window.addEventListener('scroll', updateCoords, true);
+      window.addEventListener('resize', updateCoords);
 
       if (isSearchable && searchInputRef.current) {
         setTimeout(() => searchInputRef.current?.focus(), 50);
       }
+
+      return () => {
+        window.removeEventListener('scroll', updateCoords, true);
+        window.removeEventListener('resize', updateCoords);
+      };
+    } else {
+      setDropdownCoords(null);
     }
-  }, [isOpen, isSearchable]);
+  }, [isOpen, align, isSearchable]);
 
   // Handle keyboard navigation
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -206,16 +238,24 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
         />
       </button>
 
-      {/* Dropdown Menu Popup */}
-      {isOpen && (
-        <div
-          role="listbox"
-          tabIndex={-1}
-          className={`absolute z-50 w-full min-w-[200px] bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] rounded-2xl shadow-2xl p-1.5 backdrop-blur-xl animate-fade-in ${
-            openUpwards ? 'bottom-full mb-1.5 origin-bottom' : 'top-full mt-1.5 origin-top'
-          } ${align === 'right' ? 'right-0' : 'left-0'} ${dropdownClassName}`}
-          style={{ maxHeight: '280px' }}
-        >
+      {/* Dropdown Menu Popup (Portaled to document.body to guarantee it floats above all system containers and search bars) */}
+      {isOpen && mounted && dropdownCoords &&
+        createPortal(
+          <div
+            ref={dropdownRef}
+            role="listbox"
+            tabIndex={-1}
+            className={`fixed z-[999999] bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#222e42] rounded-2xl shadow-2xl p-1.5 backdrop-blur-xl animate-fade-in ${
+              openUpwards ? '-translate-y-full origin-bottom' : 'origin-top'
+            } ${dropdownClassName}`}
+            style={{
+              top: `${dropdownCoords.top}px`,
+              left: align === 'right' ? undefined : `${dropdownCoords.left}px`,
+              right: align === 'right' ? `${Math.max(10, window.innerWidth - dropdownCoords.left)}px` : undefined,
+              width: `${dropdownCoords.width}px`,
+              maxHeight: '280px',
+            }}
+          >
           {/* Search input inside dropdown if enabled */}
           {isSearchable && (
             <div className="p-1 pb-1.5 border-b border-slate-100 dark:border-[#1e2a3c] mb-1">
@@ -348,7 +388,8 @@ export const CustomSelect: React.FC<CustomSelectProps> = ({
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
