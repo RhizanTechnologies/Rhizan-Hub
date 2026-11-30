@@ -25,7 +25,6 @@ import {
   Filter,
   Layers,
   ChevronDown,
-  Sparkles,
   Eye,
   ChevronLeft,
   ChevronRight,
@@ -1343,59 +1342,6 @@ export default function TimeTrackingPage() {
                   </span>
                 </div>
               )}
-
-              {/* Quick Select Project Chips for Meetings, Client Approach, Research, etc. */}
-              <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-slate-100 dark:border-[#1e2a3c]/70">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-neutral-500 mr-1 flex items-center gap-1 shrink-0">
-                  <Sparkles className="w-3 h-3 text-teal-500" />
-                  <span>Quick Pick:</span>
-                </span>
-                {projects
-                  .filter(
-                    (p) =>
-                      p.projectType === 'INTERNAL' ||
-                      p.developmentPhase === 'NON_DEVELOPMENT' ||
-                      ['meetings', 'client approach', 'market research', 'design', 'rhizan'].includes(
-                        p.name.toLowerCase()
-                      )
-                  )
-                  .map((p) => {
-                    const isSelected = selectedProjectId === p._id;
-                    const isNonDev =
-                      p.developmentPhase === 'NON_DEVELOPMENT' || p.hasDevelopmentPhase === false;
-                    return (
-                      <button
-                        key={p._id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProjectId(p._id);
-                          setSelectedTaskId('');
-                          if (p.isBillable !== undefined) {
-                            setIsBillable(p.isBillable);
-                          }
-                        }}
-                        className={`px-2.5 py-1 rounded-xl text-xs font-medium border transition cursor-pointer flex items-center gap-1.5 ${
-                          isSelected
-                            ? 'bg-teal-600 text-white border-teal-500 shadow-sm'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200 dark:bg-[#101724] dark:hover:bg-[#192434] dark:text-neutral-300 dark:border-[#1e2a3c]'
-                        }`}
-                      >
-                        <span className="font-semibold">{p.name}</span>
-                        <span
-                          className={`text-[9px] px-1 py-0.2 rounded font-bold ${
-                            isSelected
-                              ? 'bg-white/20 text-white'
-                              : isNonDev
-                              ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                              : 'bg-teal-500/10 text-teal-600 dark:text-teal-400'
-                          }`}
-                        >
-                          {isNonDev ? 'Non-Dev' : 'Dev'}
-                        </span>
-                      </button>
-                    );
-                  })}
-              </div>
             </div>
 
             {/* Filter and Search Ribbon */}
