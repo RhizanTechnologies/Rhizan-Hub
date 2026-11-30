@@ -244,23 +244,24 @@ export default function ProjectsPage() {
       selectedClientName = 'Internal';
     }
 
+    const isDev = formDevPhase === 'DEVELOPMENT';
     const payload = {
       name: formName.trim(),
       projectType: formProjectType,
       developmentPhase: formDevPhase,
-      hasDevelopmentPhase: formDevPhase === 'DEVELOPMENT',
+      hasDevelopmentPhase: isDev,
       isBillable: formIsBillable,
       clientId: formProjectType === 'CLIENT' ? formClientId || undefined : undefined,
       clientName: selectedClientName,
       description: formDescription.trim(),
-      lead: formLeadId || undefined,
-      techStack: formDevPhase === 'DEVELOPMENT' ? formTechStack.split(',').map((s) => s.trim()).filter(Boolean) : [],
-      priority: formPriority,
-      budget: formDevPhase === 'DEVELOPMENT' ? parseFloat(formBudget) || 0 : 0,
-      deadline: formDeadline ? new Date(formDeadline).toISOString() : undefined,
-      status: formStatus,
-      notes: formNotes.trim(),
-      members: formMemberIds,
+      lead: isDev ? formLeadId || undefined : undefined,
+      techStack: isDev && formTechStack ? formTechStack.split(',').map((s) => s.trim()).filter(Boolean) : [],
+      priority: isDev ? formPriority : 'MEDIUM',
+      budget: isDev && formBudget ? parseFloat(formBudget) || 0 : 0,
+      deadline: isDev && formDeadline ? new Date(formDeadline).toISOString() : undefined,
+      status: isDev ? formStatus : 'IN_PROGRESS',
+      notes: isDev ? formNotes.trim() : '',
+      members: isDev ? formMemberIds : [],
     };
 
     try {
@@ -1200,7 +1201,7 @@ export default function ProjectsPage() {
       >
         <form onSubmit={handleSaveProject} className="space-y-4">
           {/* Project Classification: Client vs Internal & Development vs Non-Dev */}
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] space-y-3">
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 mb-1.5 uppercase tracking-wider">
@@ -1260,7 +1261,12 @@ export default function ProjectsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setFormDevPhase('NON_DEVELOPMENT')}
+                    onClick={() => {
+                      setFormDevPhase('NON_DEVELOPMENT');
+                      if (formProjectType === 'INTERNAL') {
+                        setFormIsBillable(false);
+                      }
+                    }}
                     className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formDevPhase === 'NON_DEVELOPMENT'
                         ? 'bg-amber-600 text-white shadow-sm'
@@ -1275,11 +1281,11 @@ export default function ProjectsPage() {
             </div>
 
             {/* Helper summary & Billable toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 border-t border-slate-200/80 dark:border-[#1e2a3c]/80 text-xs">
-              <span className="text-slate-500 dark:text-neutral-400 text-[11px]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-[#1e2a3c]/80 text-xs">
+              <span className="text-slate-500 dark:text-neutral-400 text-[11px] flex items-center gap-1">
                 {formDevPhase === 'DEVELOPMENT'
-                  ? 'Includes milestones, deliverables, tech stack, and full task estimates.'
-                  : 'Fast, lightweight project (Meetings, Research, Approach, Design) with simple tasks.'}
+                  ? '🛠️ Full dev initiative with milestones, tech stack, and task estimates.'
+                  : '⚡ Simple initiative (Meetings, Research, Approach, Design) with only name & description.'}
               </span>
               <button
                 type="button"
@@ -1294,24 +1300,6 @@ export default function ProjectsPage() {
                 <span>{formIsBillable ? 'Billable Project' : 'Non-Billable'}</span>
               </button>
             </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-              Project Name *
-            </label>
-            <input
-              type="text"
-              value={formName}
-              onChange={(e) => setFormName(e.target.value)}
-              placeholder={
-                formDevPhase === 'DEVELOPMENT'
-                  ? 'e.g. Bakery ERP or RHIZAN Mobile App'
-                  : 'e.g. Market Research, Meetings, or Client Approach'
-              }
-              required
-              className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition"
-            />
           </div>
 
           {formProjectType === 'CLIENT' && (
@@ -1348,183 +1336,202 @@ export default function ProjectsPage() {
                   type="text"
                   value={formClientName}
                   onChange={(e) => setFormClientName(e.target.value)}
-                  placeholder="e.g. ABC Bakery / Internal"
+                  placeholder="e.g. ABC Client"
                   className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition"
                 />
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Project Lead (Lead Developer / Tech Lead)
-              </label>
-              <CustomSelect
-                value={formLeadId}
-                onChange={(val) => setFormLeadId(val)}
-                placeholder="-- Choose Project Lead (Optional) --"
-                options={[
-                  { value: '', label: '-- Choose Project Lead (Optional) --' },
-                  ...teamMembers.map((m) => ({
-                    value: m.id || m._id,
-                    label: `${m.name} (${m.title || 'Developer'})`,
-                  })),
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Project Priority
-              </label>
-              <CustomSelect
-                value={formPriority}
-                onChange={(val) => setFormPriority(val as any)}
-                options={[
-                  { value: 'LOW', label: '🟢 Low Priority' },
-                  { value: 'MEDIUM', label: '🟡 Medium Priority' },
-                  { value: 'HIGH', label: '🟠 High Priority' },
-                  { value: 'URGENT', label: '🔴 Urgent Priority' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
+              Project Name *
+            </label>
+            <input
+              type="text"
+              value={formName}
+              onChange={(e) => setFormName(e.target.value)}
+              placeholder={
+                formDevPhase === 'DEVELOPMENT'
+                  ? 'e.g. Bakery ERP or RHIZAN Mobile App'
+                  : 'e.g. Market Research, Weekly Meetings, Client Approach, Design...'
+              }
+              required
+              className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition"
+            />
           </div>
 
-          {formDevPhase === 'DEVELOPMENT' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Tech Stack (Comma-separated)
-              </label>
-              <input
-                type="text"
-                value={formTechStack}
-                onChange={(e) => setFormTechStack(e.target.value)}
-                placeholder="e.g. Next.js, Node.js, PostgreSQL, Tailwind CSS"
-                className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition"
-              />
-            </div>
-          )}
-
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-              Project Description
+            <label className="block text-xs font-semibold text-slate-700 dark:text-neutral-300 mb-1">
+              Project Description <span className="text-slate-400 dark:text-neutral-500 font-normal text-[11px]">(Optional)</span>
             </label>
             <textarea
               value={formDescription}
               onChange={(e) => {
                 setFormDescription(e.target.value);
                 e.target.style.height = 'auto';
-                e.target.style.height = `${Math.max(68, e.target.scrollHeight)}px`;
+                e.target.style.height = `${Math.max(76, e.target.scrollHeight)}px`;
               }}
               placeholder={
                 formDevPhase === 'DEVELOPMENT'
                   ? 'Describe deliverables, core features, or technical goals...'
-                  : 'Describe the initiative, approach objectives, or research scope...'
+                  : 'Brief scope, meeting agenda, research notes, or context for this initiative (optional)...'
               }
-              rows={2}
-              className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition resize-none leading-relaxed overflow-hidden"
+              rows={3}
+              className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3.5 py-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition resize-none leading-relaxed min-h-[76px]"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {formDevPhase === 'DEVELOPMENT' && (
+          {/* Development Phase ONLY fields */}
+          {formDevPhase === 'DEVELOPMENT' && (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Project Lead (Lead Developer / Tech Lead)
+                  </label>
+                  <CustomSelect
+                    value={formLeadId}
+                    onChange={(val) => setFormLeadId(val)}
+                    placeholder="-- Choose Project Lead (Optional) --"
+                    options={[
+                      { value: '', label: '-- Choose Project Lead (Optional) --' },
+                      ...teamMembers.map((m) => ({
+                        value: m.id || m._id,
+                        label: `${m.name} (${m.title || 'Developer'})`,
+                      })),
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Project Priority
+                  </label>
+                  <CustomSelect
+                    value={formPriority}
+                    onChange={(val) => setFormPriority(val as any)}
+                    options={[
+                      { value: 'LOW', label: '🟢 Low Priority' },
+                      { value: 'MEDIUM', label: '🟡 Medium Priority' },
+                      { value: 'HIGH', label: '🟠 High Priority' },
+                      { value: 'URGENT', label: '🔴 Urgent Priority' },
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                  Budget ($)
+                  Tech Stack (Comma-separated)
                 </label>
                 <input
-                  type="number"
-                  value={formBudget}
-                  onChange={(e) => setFormBudget(e.target.value)}
-                  placeholder="e.g. 5000"
+                  type="text"
+                  value={formTechStack}
+                  onChange={(e) => setFormTechStack(e.target.value)}
+                  placeholder="e.g. Next.js, Node.js, PostgreSQL, Tailwind CSS"
                   className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition"
                 />
               </div>
-            )}
 
-            <div className={formDevPhase === 'NON_DEVELOPMENT' ? 'sm:col-span-2' : ''}>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Target Deadline
-              </label>
-              <input
-                type="date"
-                value={formDeadline}
-                onChange={(e) => setFormDeadline(e.target.value)}
-                className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none transition min-w-0"
-              />
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Budget ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={formBudget}
+                    onChange={(e) => setFormBudget(e.target.value)}
+                    placeholder="e.g. 5000"
+                    className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none transition"
+                  />
+                </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-                Status
-              </label>
-              <CustomSelect
-                value={formStatus}
-                onChange={(val) => setFormStatus(val as any)}
-                options={[
-                  { value: 'PLANNING', label: 'Planning' },
-                  { value: 'IN_PROGRESS', label: 'In Progress' },
-                  { value: 'REVIEW', label: 'Review / QA' },
-                  { value: 'COMPLETED', label: 'Completed' },
-                ]}
-                size="md"
-                className="w-full"
-              />
-            </div>
-          </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Target Deadline
+                  </label>
+                  <input
+                    type="date"
+                    value={formDeadline}
+                    onChange={(e) => setFormDeadline(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] focus:border-teal-500 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white outline-none transition min-w-0"
+                  />
+                </div>
 
-          {/* Team Members Assignment */}
-          <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
-              Assign Team Members
-            </label>
-            <div className="flex flex-wrap gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
-              {teamMembers.map((member) => {
-                const isSelected = formMemberIds.includes(member._id || member.id || '');
-                return (
-                  <button
-                    key={member._id || member.id}
-                    type="button"
-                    onClick={() => {
-                      const id = member._id || member.id || '';
-                      if (isSelected) {
-                        setFormMemberIds(formMemberIds.filter((mId) => mId !== id));
-                      } else {
-                        setFormMemberIds([...formMemberIds, id]);
-                      }
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
-                      isSelected
-                        ? 'bg-teal-600 text-white border-teal-500 shadow-sm'
-                        : 'bg-white dark:bg-[#151d2a] text-slate-700 dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c] hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {member.name}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                    Status
+                  </label>
+                  <CustomSelect
+                    value={formStatus}
+                    onChange={(val) => setFormStatus(val as any)}
+                    options={[
+                      { value: 'PLANNING', label: 'Planning' },
+                      { value: 'IN_PROGRESS', label: 'In Progress' },
+                      { value: 'REVIEW', label: 'Review / QA' },
+                      { value: 'COMPLETED', label: 'Completed' },
+                    ]}
+                    size="md"
+                    className="w-full"
+                  />
+                </div>
+              </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-[#1e2a3c]">
+              {/* Team Members Assignment */}
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-neutral-300 mb-1">
+                  Assign Team Members
+                </label>
+                <div className="flex flex-wrap gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
+                  {teamMembers.map((member) => {
+                    const isSelected = formMemberIds.includes(member._id || member.id || '');
+                    return (
+                      <button
+                        key={member._id || member.id}
+                        type="button"
+                        onClick={() => {
+                          const id = member._id || member.id || '';
+                          if (isSelected) {
+                            setFormMemberIds(formMemberIds.filter((mId) => mId !== id));
+                          } else {
+                            setFormMemberIds([...formMemberIds, id]);
+                          }
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+                          isSelected
+                            ? 'bg-teal-600 text-white border-teal-500 shadow-sm'
+                            : 'bg-white dark:bg-[#151d2a] text-slate-700 dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c] hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        {member.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
+
+          <div className="pt-4 pb-2 flex items-center justify-end gap-3 border-t border-slate-200 dark:border-[#1e2a3c] mt-2">
             <button
               type="button"
               onClick={() => {
                 setIsCreateModalOpen(false);
                 setIsEditModalOpen(false);
               }}
-              className="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+              className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-[#1a2333] transition cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-medium text-xs shadow-md shadow-teal-900/30"
+              className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 active:scale-[0.98] text-white font-semibold text-xs shadow-md shadow-teal-900/30 transition flex items-center gap-1.5 cursor-pointer"
             >
               {isEditModalOpen ? 'Save Changes' : 'Create Project'}
             </button>
