@@ -1005,155 +1005,159 @@ export default function ProjectsPage() {
               </div>
             )}
 
-            {/* Stats Row */}
-            <div className="grid grid-cols-3 gap-3">
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
-                <span className="text-[10px] text-slate-500 dark:text-neutral-400 uppercase font-semibold block">Progress</span>
-                <span className="text-base font-bold text-teal-600 dark:text-teal-400 font-mono mt-0.5 block">
-                  {selectedProject.progress || 0}%
-                </span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
-                <span className="text-[10px] text-slate-500 dark:text-neutral-400 uppercase font-semibold block">Budget</span>
-                <span className="text-base font-bold text-slate-900 dark:text-white font-mono mt-0.5 block">
-                  {selectedProject.budget ? `$${selectedProject.budget.toLocaleString()}` : 'Flexible'}
-                </span>
-              </div>
-              <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
-                <span className="text-[10px] text-slate-500 dark:text-neutral-400 uppercase font-semibold block">Linked Tasks</span>
-                <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">
-                  {projectTasks.length} tasks
-                </span>
-              </div>
-            </div>
-
-            {/* SECTION: RESOURCE LINKS (Add many links, view, delete) */}
-            <div className="space-y-3 p-4 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                    <LinkIcon className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                    Resource & Project Links ({ (selectedProject.links || []).length })
-                  </h4>
-                  <p className="text-[11px] text-slate-500 dark:text-neutral-400">
-                    Add GitHub, Figma, Live demo, Staging, Documentation, or Drive links.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAddingLink(!isAddingLink)}
-                  className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium flex items-center gap-1 transition"
-                >
-                  <Plus className="w-3 h-3" /> Add Link
-                </button>
-              </div>
-
-              {/* Add Link Form */}
-              {isAddingLink && (
-                <form onSubmit={handleAddLink} className="p-3 rounded-xl bg-white dark:bg-[#151d2a] border border-teal-500/30 space-y-2.5 animate-fade-in shadow-xs">
-                  <div className="text-xs font-semibold text-teal-600 dark:text-teal-300">Add New Resource Link</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Title (e.g. Production URL or Figma UI)"
-                      value={newLinkTitle}
-                      onChange={(e) => setNewLinkTitle(e.target.value)}
-                      required
-                      className="col-span-2 w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none focus:border-teal-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="URL (e.g. https://github.com/... or https://rhizan.com)"
-                      value={newLinkUrl}
-                      onChange={(e) => setNewLinkUrl(e.target.value)}
-                      required
-                      className="col-span-2 w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none focus:border-teal-500"
-                    />
-                    <CustomSelect
-                      value={newLinkCategory}
-                      onChange={(val) => setNewLinkCategory(val as any)}
-                      options={[
-                        { value: 'LIVE', label: 'Live Production Site' },
-                        { value: 'STAGING', label: 'Staging / Demo URL' },
-                        { value: 'GITHUB', label: 'GitHub Repository' },
-                        { value: 'FIGMA', label: 'Figma Design System' },
-                        { value: 'DRIVE', label: 'Google Drive / Assets' },
-                        { value: 'DOCS', label: 'Documentation / Wiki' },
-                        { value: 'OTHER', label: 'Other Link' },
-                      ]}
-                      size="sm"
-                      className="col-span-2 w-full"
-                    />
+            {/* Stats Row & Resource Links (Dev Phase Projects ONLY) */}
+            {selectedProject.developmentPhase !== 'NON_DEVELOPMENT' && selectedProject.hasDevelopmentPhase !== false && (
+              <>
+                <div className="grid grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
+                    <span className="text-[10px] text-slate-500 dark:text-neutral-400 uppercase font-semibold block">Progress</span>
+                    <span className="text-base font-bold text-teal-600 dark:text-teal-400 font-mono mt-0.5 block">
+                      {selectedProject.progress || 0}%
+                    </span>
                   </div>
-                  <div className="flex justify-end gap-2">
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
+                    <span className="text-[10px] text-slate-500 dark:text-neutral-400 uppercase font-semibold block">Budget</span>
+                    <span className="text-base font-bold text-slate-900 dark:text-white font-mono mt-0.5 block">
+                      {selectedProject.budget ? `$${selectedProject.budget.toLocaleString()}` : 'Flexible'}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
+                    <span className="text-[10px] text-slate-500 dark:text-neutral-400 uppercase font-semibold block">Linked Tasks</span>
+                    <span className="text-base font-bold text-emerald-600 dark:text-emerald-400 font-mono mt-0.5 block">
+                      {projectTasks.length} tasks
+                    </span>
+                  </div>
+                </div>
+
+                {/* SECTION: RESOURCE LINKS (Add many links, view, delete) */}
+                <div className="space-y-3 p-4 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <LinkIcon className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                        Resource & Project Links ({ (selectedProject.links || []).length })
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-neutral-400">
+                        Add GitHub, Figma, Live demo, Staging, Documentation, or Drive links.
+                      </p>
+                    </div>
                     <button
                       type="button"
-                      onClick={() => setIsAddingLink(false)}
-                      className="px-3 py-1 rounded-lg text-xs text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white"
+                      onClick={() => setIsAddingLink(!isAddingLink)}
+                      className="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-medium flex items-center gap-1 transition cursor-pointer"
                     >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="px-3 py-1 rounded-lg bg-teal-600 text-white text-xs font-medium"
-                    >
-                      Save Link
+                      <Plus className="w-3 h-3" /> Add Link
                     </button>
                   </div>
-                </form>
-              )}
 
-              {/* Links List */}
-              <div className="space-y-2">
-                {(selectedProject.links || []).length > 0 ? (
-                  selectedProject.links!.map((link, idx) => (
-                    <div
-                      key={idx}
-                      className="p-2.5 rounded-xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c] flex items-center justify-between shadow-xs"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="p-2 rounded-lg bg-slate-100 dark:bg-[#101724]">
-                          {getLinkIcon(link.category)}
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-xs text-slate-900 dark:text-white">{link.title}</span>
-                            <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#1a2436] text-slate-600 dark:text-neutral-400 font-semibold">
-                              {link.category || 'LINK'}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-slate-400 dark:text-neutral-500 truncate block max-w-xs">
-                            {link.url}
-                          </span>
-                        </div>
+                  {/* Add Link Form */}
+                  {isAddingLink && (
+                    <form onSubmit={handleAddLink} className="p-3 rounded-xl bg-white dark:bg-[#151d2a] border border-teal-500/30 space-y-2.5 animate-fade-in shadow-xs">
+                      <div className="text-xs font-semibold text-teal-600 dark:text-teal-300">Add New Resource Link</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          placeholder="Title (e.g. Production URL or Figma UI)"
+                          value={newLinkTitle}
+                          onChange={(e) => setNewLinkTitle(e.target.value)}
+                          required
+                          className="col-span-2 w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none focus:border-teal-500"
+                        />
+                        <input
+                          type="text"
+                          placeholder="URL (e.g. https://github.com/... or https://rhizan.com)"
+                          value={newLinkUrl}
+                          onChange={(e) => setNewLinkUrl(e.target.value)}
+                          required
+                          className="col-span-2 w-full bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] rounded-lg px-2.5 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-neutral-500 outline-none focus:border-teal-500"
+                        />
+                        <CustomSelect
+                          value={newLinkCategory}
+                          onChange={(val) => setNewLinkCategory(val as any)}
+                          options={[
+                            { value: 'LIVE', label: 'Live Production Site' },
+                            { value: 'STAGING', label: 'Staging / Demo URL' },
+                            { value: 'GITHUB', label: 'GitHub Repository' },
+                            { value: 'FIGMA', label: 'Figma Design System' },
+                            { value: 'DRIVE', label: 'Google Drive / Assets' },
+                            { value: 'DOCS', label: 'Documentation / Wiki' },
+                            { value: 'OTHER', label: 'Other Link' },
+                          ]}
+                          size="sm"
+                          className="col-span-2 w-full"
+                        />
                       </div>
-
-                      <div className="flex items-center gap-2">
-                        <a
-                          href={link.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#101724] hover:bg-slate-200 dark:hover:bg-[#1a2436] text-teal-600 dark:text-teal-400 transition"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
+                      <div className="flex justify-end gap-2">
                         <button
                           type="button"
-                          onClick={() => handleDeleteLink(idx)}
-                          className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 dark:text-neutral-500 hover:text-rose-500 dark:hover:text-rose-400 transition"
+                          onClick={() => setIsAddingLink(false)}
+                          className="px-3 py-1 rounded-lg text-xs text-slate-500 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          className="px-3 py-1 rounded-lg bg-teal-600 text-white text-xs font-medium cursor-pointer"
+                        >
+                          Save Link
                         </button>
                       </div>
-                    </div>
-                  ))
-                ) : (
-                  <p className="text-xs text-slate-500 dark:text-neutral-500 italic p-2 text-center">
-                    No resource links added yet. Click &apos;Add Link&apos; above to attach GitHub, Figma, or Live demo URLs.
-                  </p>
-                )}
-              </div>
-            </div>
+                    </form>
+                  )}
+
+                  {/* Links List */}
+                  <div className="space-y-2">
+                    {(selectedProject.links || []).length > 0 ? (
+                      selectedProject.links!.map((link, idx) => (
+                        <div
+                          key={idx}
+                          className="p-2.5 rounded-xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c] flex items-center justify-between shadow-xs"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            <div className="p-2 rounded-lg bg-slate-100 dark:bg-[#101724]">
+                              {getLinkIcon(link.category)}
+                            </div>
+                            <div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-semibold text-xs text-slate-900 dark:text-white">{link.title}</span>
+                                <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#1a2436] text-slate-600 dark:text-neutral-400 font-semibold">
+                                  {link.category || 'LINK'}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-slate-400 dark:text-neutral-500 truncate block max-w-xs">
+                                {link.url}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={link.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 rounded-lg bg-slate-100 dark:bg-[#101724] hover:bg-slate-200 dark:hover:bg-[#1a2436] text-teal-600 dark:text-teal-400 transition"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLink(idx)}
+                              className="p-1.5 rounded-lg hover:bg-rose-500/10 text-slate-400 dark:text-neutral-500 hover:text-rose-500 dark:hover:text-rose-400 transition cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-neutral-500 italic p-2 text-center">
+                        No resource links added yet. Click &apos;Add Link&apos; above to attach GitHub, Figma, or Live demo URLs.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Assigned Tasks */}
             <div className="space-y-2.5">
@@ -1201,13 +1205,31 @@ export default function ProjectsPage() {
       >
         <form onSubmit={handleSaveProject} className="space-y-4">
           {/* Project Classification: Client vs Internal & Development vs Non-Dev */}
-          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-[#101724] border border-slate-200 dark:border-[#1e2a3c] space-y-3">
+          <div className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-[#101724]/90 border border-slate-200 dark:border-[#1e2a3c] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-[#1e2a3c]/70 pb-2">
+              <span className="text-[11px] font-bold text-slate-700 dark:text-neutral-300 uppercase tracking-wider">
+                Project Classification
+              </span>
+              <button
+                type="button"
+                onClick={() => setFormIsBillable(!formIsBillable)}
+                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition flex items-center gap-1 cursor-pointer ${
+                  formIsBillable
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30'
+                    : 'bg-slate-100 text-slate-500 dark:bg-[#151d2a] dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c]'
+                }`}
+              >
+                <DollarSign className="w-3 h-3" />
+                <span>{formIsBillable ? 'Billable Project' : 'Non-Billable'}</span>
+              </button>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 mb-1.5 uppercase tracking-wider">
-                  Project Ownership
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5 uppercase tracking-wider">
+                  Project Type
                 </label>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c]">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/50 dark:bg-[#0b1019] border border-slate-200 dark:border-[#1e2a3c]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1216,12 +1238,12 @@ export default function ProjectsPage() {
                     }}
                     className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formProjectType === 'CLIENT'
-                        ? 'bg-teal-600 text-white shadow-sm'
+                        ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     <Building2 className="w-3.5 h-3.5" />
-                    <span>Client Project</span>
+                    <span>Client</span>
                   </button>
                   <button
                     type="button"
@@ -1232,33 +1254,21 @@ export default function ProjectsPage() {
                     }}
                     className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formProjectType === 'INTERNAL'
-                        ? 'bg-purple-600 text-white shadow-sm'
+                        ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     <FolderKanban className="w-3.5 h-3.5" />
-                    <span>Internal Project</span>
+                    <span>Internal</span>
                   </button>
                 </div>
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 dark:text-neutral-300 mb-1.5 uppercase tracking-wider">
-                  Work Nature / Phase
+                <label className="block text-[11px] font-semibold text-slate-500 dark:text-neutral-400 mb-1.5 uppercase tracking-wider">
+                  Development Phase
                 </label>
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-white dark:bg-[#151d2a] border border-slate-200 dark:border-[#1e2a3c]">
-                  <button
-                    type="button"
-                    onClick={() => setFormDevPhase('DEVELOPMENT')}
-                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                      formDevPhase === 'DEVELOPMENT'
-                        ? 'bg-teal-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <FileCode className="w-3.5 h-3.5" />
-                    <span>Dev Phase</span>
-                  </button>
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-200/50 dark:bg-[#0b1019] border border-slate-200 dark:border-[#1e2a3c]">
                   <button
                     type="button"
                     onClick={() => {
@@ -1269,36 +1279,36 @@ export default function ProjectsPage() {
                     }}
                     className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
                       formDevPhase === 'NON_DEVELOPMENT'
-                        ? 'bg-amber-600 text-white shadow-sm'
+                        ? 'bg-teal-600 text-white shadow-xs'
                         : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
                     <FileText className="w-3.5 h-3.5" />
                     <span>Non-Dev</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setFormDevPhase('DEVELOPMENT')}
+                    className={`py-1.5 px-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      formDevPhase === 'DEVELOPMENT'
+                        ? 'bg-teal-600 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-neutral-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <FileCode className="w-3.5 h-3.5" />
+                    <span>Dev Phase</span>
+                  </button>
                 </div>
               </div>
             </div>
 
-            {/* Helper summary & Billable toggle */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-200/80 dark:border-[#1e2a3c]/80 text-xs">
+            {/* Helper summary */}
+            <div className="pt-0.5 text-xs">
               <span className="text-slate-500 dark:text-neutral-400 text-[11px] flex items-center gap-1">
                 {formDevPhase === 'DEVELOPMENT'
                   ? '🛠️ Full dev initiative with milestones, tech stack, and task estimates.'
                   : '⚡ Simple initiative (Meetings, Research, Approach, Design) with only name & description.'}
               </span>
-              <button
-                type="button"
-                onClick={() => setFormIsBillable(!formIsBillable)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition flex items-center gap-1 shrink-0 self-start sm:self-auto cursor-pointer ${
-                  formIsBillable
-                    ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
-                    : 'bg-slate-100 text-slate-500 dark:bg-[#151d2a] dark:text-neutral-400 border-slate-200 dark:border-[#1e2a3c]'
-                }`}
-              >
-                <DollarSign className="w-3 h-3" />
-                <span>{formIsBillable ? 'Billable Project' : 'Non-Billable'}</span>
-              </button>
             </div>
           </div>
 
