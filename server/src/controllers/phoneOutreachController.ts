@@ -3,7 +3,7 @@ import { PhoneOutreach, OUTREACH_STATUSES } from '../models/PhoneOutreach';
 
 interface AuthRequest extends Request {
   user?: {
-    _id: string;
+    id: string;
     name?: string;
     email?: string;
     role?: string;
@@ -143,8 +143,8 @@ export const createPhoneOutreach = async (req: AuthRequest, res: Response) => {
       niche: (niche || '').trim(),
       note: (note || '').trim(),
       status: validStatus,
-      registeredBy: req.user!._id,
-      lastUpdatedBy: req.user!._id,
+      registeredBy: req.user!.id,
+      lastUpdatedBy: req.user!.id,
       calledAt: validStatus !== 'Pending' ? new Date() : undefined,
     });
 
@@ -214,7 +214,7 @@ export const updatePhoneOutreach = async (req: AuthRequest, res: Response) => {
       existingDoc.status = status;
     }
 
-    existingDoc.lastUpdatedBy = req.user!._id as any;
+    existingDoc.lastUpdatedBy = req.user!.id as any;
     await existingDoc.save();
 
     const populated = await PhoneOutreach.findById(existingDoc._id)
@@ -257,7 +257,7 @@ export const addPhoneNumberToOutreach = async (req: AuthRequest, res: Response) 
     }
 
     doc.phoneNumbers.push(normalized);
-    doc.lastUpdatedBy = req.user!._id as any;
+    doc.lastUpdatedBy = req.user!.id as any;
     await doc.save();
 
     const populated = await PhoneOutreach.findById(doc._id)
