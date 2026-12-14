@@ -22,6 +22,7 @@ import {
   Pencil,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { Header } from '@/components/Header';
 
 const STATUS_OPTIONS = [
   'Pending',
@@ -408,24 +409,18 @@ export default function PhoneOutreachPage() {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Phone className="w-5 h-5 sm:w-6 sm:h-6 text-teal-600 dark:text-teal-400 shrink-0" />
-            Phone Outreach
-          </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Check numbers before calling, prevent duplicate calls, and track weekly team performance.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex flex-1 sm:flex-none rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1">
+    <div className="min-h-screen overflow-x-hidden">
+      <Header
+        title="Phone Outreach"
+        subtitle="Check numbers before calling, prevent duplicates & track weekly calls"
+      />
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-5">
+        {/* Top Action Bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="inline-flex w-full sm:w-auto rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1">
             <button
               onClick={() => setActiveTab('registry')}
-              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition ${
                 activeTab === 'registry'
                   ? 'bg-teal-600 text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -436,7 +431,7 @@ export default function PhoneOutreachPage() {
             </button>
             <button
               onClick={() => setActiveTab('report')}
-              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium transition ${
+              className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-md text-xs sm:text-sm font-medium transition ${
                 activeTab === 'report'
                   ? 'bg-teal-600 text-white'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -450,14 +445,13 @@ export default function PhoneOutreachPage() {
           {activeTab === 'registry' && (
             <button
               onClick={() => setShowForm((v) => !v)}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium transition shadow-sm"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium transition shadow-sm"
             >
               <Plus className="w-4 h-4" />
               Register Call
             </button>
           )}
         </div>
-      </div>
 
       {activeTab === 'registry' ? (
         <>
@@ -683,7 +677,7 @@ export default function PhoneOutreachPage() {
             </select>
           </div>
 
-          {/* Table */}
+          {/* Mobile Cards + Desktop Table */}
           <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
             {loading ? (
               <div className="p-8 text-center text-sm text-slate-500">Loading outreach records...</div>
@@ -692,7 +686,137 @@ export default function PhoneOutreachPage() {
                 No phone outreach records found. Click <strong>Register Call</strong> to add one.
               </div>
             ) : (
-              <div className="overflow-x-auto">
+              <>
+                {/* Mobile Card View */}
+                <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+                  {items.map((item) => (
+                    <div key={item._id} className="p-4 space-y-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="font-semibold text-slate-900 dark:text-white truncate">
+                            {item.businessName}
+                          </h3>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500 dark:text-slate-400">
+                            {item.niche && (
+                              <span className="inline-flex items-center gap-1">
+                                <Tag className="w-3 h-3" />
+                                {item.niche}
+                              </span>
+                            )}
+                            {item.location && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3" />
+                                {item.location}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            onClick={() => openEditModal(item)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40"
+                            title="Edit record"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(item)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            title="Delete record"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {item.phoneNumbers.map((num) => (
+                          <a
+                            key={num}
+                            href={`tel:${num}`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-mono hover:bg-teal-50 dark:hover:bg-teal-950/40"
+                          >
+                            <Phone className="w-3 h-3 text-teal-600" />
+                            {num}
+                          </a>
+                        ))}
+                        <button
+                          onClick={() => {
+                            setAddingNumberToId(addingNumberToId === item._id ? null : item._id);
+                            setExtraNumberInput('');
+                            setExtraNumberError('');
+                          }}
+                          className="inline-flex items-center gap-0.5 px-2.5 py-1 rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 hover:text-teal-600"
+                        >
+                          <Plus className="w-3 h-3" />
+                          Add
+                        </button>
+                      </div>
+
+                      {addingNumberToId === item._id && (
+                        <div className="space-y-1">
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={extraNumberInput}
+                              onChange={(e) => setExtraNumberInput(e.target.value)}
+                              placeholder="New local number..."
+                              className="flex-1 px-2.5 py-1.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                            />
+                            <button
+                              onClick={() => handleAddExtraNumber(item._id)}
+                              className="px-3 py-1.5 rounded bg-teal-600 text-white text-xs font-medium"
+                            >
+                              Save
+                            </button>
+                          </div>
+                          {extraNumberError && (
+                            <p className="text-xs text-rose-600">{extraNumberError}</p>
+                          )}
+                        </div>
+                      )}
+
+                      {item.note && (
+                        <div className="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5 bg-slate-50 dark:bg-slate-800/50 p-2 rounded-lg">
+                          <StickyNote className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span>{item.note}</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <select
+                          value={item.status}
+                          onChange={(e) =>
+                            handleStatusChange(item._id, e.target.value as OutreachStatus)
+                          }
+                          className={`px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer focus:outline-none ${
+                            STATUS_STYLES[item.status] || STATUS_STYLES.Pending
+                          }`}
+                        >
+                          {STATUS_OPTIONS.map((s) => (
+                            <option
+                              key={s}
+                              value={s}
+                              className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                            >
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                          <UserIcon className="w-3 h-3" />
+                          <span>{item.registeredBy?.name || 'Unknown'}</span>
+                          <span>•</span>
+                          <span>{new Date(item.createdAt).toLocaleDateString()}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
@@ -829,6 +953,7 @@ export default function PhoneOutreachPage() {
                   </tbody>
                 </table>
               </div>
+              </>
             )}
           </div>
         </>
@@ -1150,6 +1275,7 @@ export default function PhoneOutreachPage() {
           </form>
         </div>
       )}
+      </div>
     </div>
   );
 }
