@@ -20,6 +20,7 @@ import reportRoutes from './routes/reportRoutes';
 import standupRoutes from './routes/standupRoutes';
 import notificationRoutes from './routes/notificationRoutes';
 import operationRoutes from './routes/operationRoutes';
+import phoneOutreachRoutes from './routes/phoneOutreachRoutes';
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -74,6 +75,7 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/standups', standupRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/operations', operationRoutes);
+app.use('/api/phone-outreach', phoneOutreachRoutes);
 
 // Health check
 app.get('/api/health', (_req, res) => {

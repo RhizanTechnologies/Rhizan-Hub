@@ -1,0 +1,831 @@
+'use client';
+
+import React, { useState, useEffect, useCallback } from 'react';
+import {
+  Phone,
+  Plus,
+  Search,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  MapPin,
+  Tag,
+  StickyNote,
+  Trash2,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  BarChart3,
+  List,
+  User as UserIcon,
+  X,
+} from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+
+const STATUS_OPTIONS = [
+  'Pending',
+  'Answered',
+  'No Answer',
+  'Callback',
+  'Interested',
+  'Not Interested',
+  'Converted',
+] as const;
+
+type OutreachStatus = (typeof STATUS_OPTIONS)[number];
+
+const STATUS_STYLES: Record<OutreachStatus, string> = {
+  Pending: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/70 dark:text-slate-300 dark:border-slate-700',
+  Answered: 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800',
+  'No Answer': 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800',
+  Callback: 'bg-purple-50 text-purple-700 border-purple-200 dark:bg-purple-950/50 dark:text-purple-300 dark:border-purple-800',
+  Interested: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800',
+  'Not Interested': 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800',
+  Converted: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/50 dark:text-teal-300 dark:border-teal-800',
+};
+
+interface PhoneOutreachItem {
+  _id: string;
+  businessName: string;
+  phoneNumbers: string[];
+  location?: string;
+  niche?: string;
+  note?: string;
+  status: OutreachStatus;
+  registeredBy?: { _id: string; name: string; email?: string };
+  lastUpdatedBy?: { _id: string; name: string };
+  calledAt?: string;
+  createdAt: string;
+}
+
+interface WeeklyReportData {
+  weekStart: string;
+  weekEnd: string;
+  days: string[];
+  teammates: Array<{
+    user: { _id: string; name: string; email?: string };
+    totals: Record<string, number>;
+    daily: Record<string, Record<string, number>>;
+  }>;
+}
+
+const normalizePhone = (raw: string) => raw.replace(/\D/g, '');
+
+export default function PhoneOutreachPage() {
+  const [activeTab, setActiveTab] = useState<'registry' | 'report'>('registry');
+
+  // Registry state
+  const [items, setItems] = useState<PhoneOutreachItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL');
+
+  // Form state
+  const [showForm, setShowForm] = useState(false);
+  const [businessName, setBusinessName] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneNumbers, setPhoneNumbers] = useState<string[]>([]);
+  const [location, setLocation] = useState('');
+  const [niche, setNiche] = useState('');
+  const [note, setNote] = useState('');
+  const [status, setStatus] = useState<OutreachStatus>('Pending');
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [phoneCheckError, setPhoneCheckError] = useState('');
+  const [nameMatches, setNameMatches] = useState<PhoneOutreachItem[]>([]);
+
+  // Quick-add number modal/inline state
+  const [addingNumberToId, setAddingNumberToId] = useState<string | null>(null);
+  const [extraNumberInput, setExtraNumberInput] = useState('');
+  const [extraNumberError, setExtraNumberError] = useState('');
+
+  // Weekly report state
+  const [weekStart, setWeekStart] = useState<string>(() => {
+    const now = new Date();
+    const day = now.getUTCDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + diff));
+    return monday.toISOString().slice(0, 10);
+  });
+  const [report, setReport] = useState<WeeklyReportData | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  const fetchOutreaches = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams();
+      if (searchQuery.trim()) params.set('search', searchQuery.trim());
+      if (statusFilter !== 'ALL') params.set('status', statusFilter);
+      const data = await apiFetch<PhoneOutreachItem[]>(`/phone-outreach?${params.toString()}`);
+      setItems(data);
+    } catch (err) {
+      console.error('Failed to fetch phone outreach:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchQuery, statusFilter]);
+
+  useEffect(() => {
+    fetchOutreaches();
+  }, [fetchOutreaches]);
+
+  const fetchWeeklyReport = useCallback(async () => {
+    try {
+      setReportLoading(true);
+      const data = await apiFetch<WeeklyReportData>(`/phone-outreach/weekly-report?weekStart=${weekStart}`);
+      setReport(data);
+    } catch (err) {
+      console.error('Failed to fetch weekly report:', err);
+    } finally {
+      setReportLoading(false);
+    }
+  }, [weekStart]);
+
+  useEffect(() => {
+    if (activeTab === 'report') {
+      fetchWeeklyReport();
+    }
+  }, [activeTab, fetchWeeklyReport]);
+
+  // Live check for duplicate business name
+  useEffect(() => {
+    const trimmed = businessName.trim();
+    if (trimmed.length < 2) {
+      setNameMatches([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiFetch<{ nameMatches: PhoneOutreachItem[] }>(
+          `/phone-outreach/check?name=${encodeURIComponent(trimmed)}`
+        );
+        setNameMatches(res.nameMatches || []);
+      } catch {
+        setNameMatches([]);
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [businessName]);
+
+  const handleAddPhoneNumber = async () => {
+    setPhoneCheckError('');
+    const normalized = normalizePhone(phoneInput);
+    if (normalized.length < 5) {
+      setPhoneCheckError('Enter a valid local phone number (at least 5 digits).');
+      return;
+    }
+    if (phoneNumbers.includes(normalized)) {
+      setPhoneCheckError('This number is already in your list.');
+      return;
+    }
+
+    try {
+      const res = await apiFetch<{ phoneMatch: PhoneOutreachItem | null }>(
+        `/phone-outreach/check?phone=${encodeURIComponent(normalized)}`
+      );
+      if (res.phoneMatch) {
+        const owner = res.phoneMatch.registeredBy?.name || 'a teammate';
+        setPhoneCheckError(
+          `Already registered under "${res.phoneMatch.businessName}" by ${owner} (Status: ${res.phoneMatch.status}).`
+        );
+        return;
+      }
+      setPhoneNumbers((prev) => [...prev, normalized]);
+      setPhoneInput('');
+    } catch (err: any) {
+      setPhoneCheckError(err.message || 'Failed to verify phone number');
+    }
+  };
+
+  const handleRemovePhoneNumber = (num: string) => {
+    setPhoneNumbers((prev) => prev.filter((n) => n !== num));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+
+    let finalNumbers = [...phoneNumbers];
+    if (phoneInput.trim()) {
+      const normalized = normalizePhone(phoneInput);
+      if (normalized.length >= 5 && !finalNumbers.includes(normalized)) {
+        finalNumbers.push(normalized);
+      }
+    }
+
+    if (!businessName.trim()) {
+      setFormError('Business name is required.');
+      return;
+    }
+    if (finalNumbers.length === 0) {
+      setFormError('Please add at least one phone number.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      await apiFetch('/phone-outreach', {
+        method: 'POST',
+        body: JSON.stringify({
+          businessName: businessName.trim(),
+          phoneNumbers: finalNumbers,
+          location: location.trim(),
+          niche: niche.trim(),
+          note: note.trim(),
+          status,
+        }),
+      });
+
+      setBusinessName('');
+      setPhoneInput('');
+      setPhoneNumbers([]);
+      setLocation('');
+      setNiche('');
+      setNote('');
+      setStatus('Pending');
+      setNameMatches([]);
+      setShowForm(false);
+      fetchOutreaches();
+    } catch (err: any) {
+      setFormError(err.message || 'Failed to register company');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleStatusChange = async (id: string, newStatus: OutreachStatus) => {
+    try {
+      const updated = await apiFetch<PhoneOutreachItem>(`/phone-outreach/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: newStatus }),
+      });
+      setItems((prev) => prev.map((item) => (item._id === id ? updated : item)));
+    } catch (err) {
+      console.error('Failed to update status:', err);
+    }
+  };
+
+  const handleAddExtraNumber = async (id: string) => {
+    setExtraNumberError('');
+    const normalized = normalizePhone(extraNumberInput);
+    if (normalized.length < 5) {
+      setExtraNumberError('Enter a valid phone number.');
+      return;
+    }
+    try {
+      const updated = await apiFetch<PhoneOutreachItem>(`/phone-outreach/${id}/add-number`, {
+        method: 'PATCH',
+        body: JSON.stringify({ phoneNumber: normalized }),
+      });
+      setItems((prev) => prev.map((item) => (item._id === id ? updated : item)));
+      setAddingNumberToId(null);
+      setExtraNumberInput('');
+    } catch (err: any) {
+      setExtraNumberError(err.message || 'Number already exists');
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    if (!confirm('Delete this phone outreach record?')) return;
+    try {
+      await apiFetch(`/phone-outreach/${id}`, { method: 'DELETE' });
+      setItems((prev) => prev.filter((item) => item._id !== id));
+    } catch (err) {
+      console.error('Failed to delete:', err);
+    }
+  };
+
+  const shiftWeek = (daysOffset: number) => {
+    const d = new Date(`${weekStart}T00:00:00.000Z`);
+    d.setUTCDate(d.getUTCDate() + daysOffset);
+    setWeekStart(d.toISOString().slice(0, 10));
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
+            <Phone className="w-6 h-6 text-teal-600 dark:text-teal-400" />
+            Phone Outreach
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Check numbers before calling, prevent duplicate calls, and track weekly team performance.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-1">
+            <button
+              onClick={() => setActiveTab('registry')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                activeTab === 'registry'
+                  ? 'bg-teal-600 text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <List className="w-4 h-4" />
+              Call Registry
+            </button>
+            <button
+              onClick={() => setActiveTab('report')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition ${
+                activeTab === 'report'
+                  ? 'bg-teal-600 text-white'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" />
+              Weekly Report
+            </button>
+          </div>
+
+          {activeTab === 'registry' && (
+            <button
+              onClick={() => setShowForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-sm font-medium transition shadow-sm"
+            >
+              <Plus className="w-4 h-4" />
+              Register Call
+            </button>
+          )}
+        </div>
+      </div>
+
+      {activeTab === 'registry' ? (
+        <>
+          {/* Registration Form */}
+          {showForm && (
+            <form
+              onSubmit={handleSubmit}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Register Company Before Calling
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {formError && (
+                <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm flex items-center gap-2">
+                  <XCircle className="w-4 h-4 shrink-0" />
+                  {formError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Business Name */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Business Name <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={businessName}
+                    onChange={(e) => setBusinessName(e.target.value)}
+                    placeholder="e.g. Acme Dental Clinic"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                  {nameMatches.length > 0 && (
+                    <div className="mt-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs space-y-1">
+                      <div className="font-semibold flex items-center gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                        Similar company name already exists — please check before calling:
+                      </div>
+                      {nameMatches.map((m) => (
+                        <div key={m._id} className="pl-5 flex items-center justify-between gap-2">
+                          <span>
+                            <strong>{m.businessName}</strong> ({m.phoneNumbers.join(', ')}) —{' '}
+                            <span className="italic">{m.status}</span>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Status */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value as OutreachStatus)}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  >
+                    {STATUS_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Multi Phone Numbers */}
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Phone Numbers (Local) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={phoneInput}
+                      onChange={(e) => {
+                        setPhoneInput(e.target.value);
+                        setPhoneCheckError('');
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleAddPhoneNumber();
+                        }
+                      }}
+                      placeholder="Type local number and click Add..."
+                      className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddPhoneNumber}
+                      className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-sm font-medium inline-flex items-center gap-1"
+                    >
+                      <Plus className="w-4 h-4" />
+                      Add
+                    </button>
+                  </div>
+                  {phoneCheckError && (
+                    <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400 flex items-center gap-1">
+                      <XCircle className="w-3.5 h-3.5 shrink-0" />
+                      {phoneCheckError}
+                    </p>
+                  )}
+                  {phoneNumbers.length > 0 && (
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {phoneNumbers.map((num) => (
+                        <span
+                          key={num}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 text-xs font-medium"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          {num}
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePhoneNumber(num)}
+                            className="hover:text-rose-600"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Location (Optional) */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Location <span className="text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="e.g. Downtown, District 3"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+
+                {/* Niche (Optional) */}
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Niche / Category <span className="text-slate-400">(optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    value={niche}
+                    onChange={(e) => setNiche(e.target.value)}
+                    placeholder="e.g. Dental, Real Estate, Restaurant"
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+
+                {/* Note (Optional) */}
+                <div className="md:col-span-2">
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Note <span className="text-slate-400">(optional)</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Any notes from the call..."
+                    className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowForm(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-sm font-medium"
+                >
+                  {submitting ? 'Saving...' : 'Save Company'}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Search & Filter Bar */}
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Pre-call check: search by phone number or business name..."
+                className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+              />
+            </div>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              <option value="ALL">All Statuses</option>
+              {STATUS_OPTIONS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Table */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">
+            {loading ? (
+              <div className="p-8 text-center text-sm text-slate-500">Loading outreach records...</div>
+            ) : items.length === 0 ? (
+              <div className="p-10 text-center text-sm text-slate-500">
+                No phone outreach records found. Click <strong>Register Call</strong> to add one.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      <th className="py-3 px-4">Business</th>
+                      <th className="py-3 px-4">Phone Numbers</th>
+                      <th className="py-3 px-4">Niche / Location</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4">Teammate</th>
+                      <th className="py-3 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                    {items.map((item) => (
+                      <tr key={item._id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                        <td className="py-3 px-4 align-top">
+                          <div className="font-semibold text-slate-900 dark:text-white">
+                            {item.businessName}
+                          </div>
+                          {item.note && (
+                            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-start gap-1">
+                              <StickyNote className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                              <span>{item.note}</span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 align-top">
+                          <div className="flex flex-wrap gap-1.5">
+                            {item.phoneNumbers.map((num) => (
+                              <span
+                                key={num}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-mono"
+                              >
+                                <Phone className="w-3 h-3 text-teal-600" />
+                                {num}
+                              </span>
+                            ))}
+                            <button
+                              onClick={() => {
+                                setAddingNumberToId(addingNumberToId === item._id ? null : item._id);
+                                setExtraNumberInput('');
+                                setExtraNumberError('');
+                              }}
+                              className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border border-dashed border-slate-300 dark:border-slate-700 text-xs text-slate-500 hover:text-teal-600 hover:border-teal-500"
+                              title="Add another phone number to this company"
+                            >
+                              <Plus className="w-3 h-3" />
+                              Add
+                            </button>
+                          </div>
+                          {addingNumberToId === item._id && (
+                            <div className="mt-2 space-y-1">
+                              <div className="flex gap-1.5">
+                                <input
+                                  type="text"
+                                  value={extraNumberInput}
+                                  onChange={(e) => setExtraNumberInput(e.target.value)}
+                                  placeholder="New local number..."
+                                  className="px-2 py-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs w-36"
+                                />
+                                <button
+                                  onClick={() => handleAddExtraNumber(item._id)}
+                                  className="px-2 py-1 rounded bg-teal-600 text-white text-xs"
+                                >
+                                  Save
+                                </button>
+                              </div>
+                              {extraNumberError && (
+                                <p className="text-xs text-rose-600">{extraNumberError}</p>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 align-top text-xs text-slate-600 dark:text-slate-400 space-y-1">
+                          {item.niche && (
+                            <div className="flex items-center gap-1">
+                              <Tag className="w-3.5 h-3.5 text-slate-400" />
+                              {item.niche}
+                            </div>
+                          )}
+                          {item.location && (
+                            <div className="flex items-center gap-1">
+                              <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                              {item.location}
+                            </div>
+                          )}
+                          {!item.niche && !item.location && <span className="text-slate-400">—</span>}
+                        </td>
+                        <td className="py-3 px-4 align-top">
+                          <select
+                            value={item.status}
+                            onChange={(e) =>
+                              handleStatusChange(item._id, e.target.value as OutreachStatus)
+                            }
+                            className={`px-2.5 py-1 rounded-full text-xs font-semibold border cursor-pointer focus:outline-none ${
+                              STATUS_STYLES[item.status] || STATUS_STYLES.Pending
+                            }`}
+                          >
+                            {STATUS_OPTIONS.map((s) => (
+                              <option key={s} value={s} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                                {s}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-3 px-4 align-top text-xs text-slate-600 dark:text-slate-400">
+                          <div className="flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
+                            <UserIcon className="w-3.5 h-3.5 text-slate-400" />
+                            {item.registeredBy?.name || 'Unknown'}
+                          </div>
+                          <div className="text-[11px] text-slate-400 mt-0.5">
+                            {new Date(item.createdAt).toLocaleDateString()}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4 align-top text-right">
+                          <button
+                            onClick={() => handleDelete(item._id)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                            title="Delete record"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        /* Weekly Report Tab */
+        <div className="space-y-4">
+          <div className="flex items-center justify-between bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+              <Calendar className="w-4 h-4 text-teal-600" />
+              <span>
+                Week: <strong>{report?.weekStart || weekStart}</strong> to{' '}
+                <strong>{report?.weekEnd || '...'}</strong>
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => shiftWeek(-7)}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => shiftWeek(7)}
+                className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {reportLoading ? (
+            <div className="p-8 text-center text-sm text-slate-500">Loading weekly report...</div>
+          ) : !report || report.teammates.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl">
+              No phone calls recorded for this week.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {report.teammates.map((tm) => (
+                <div
+                  key={tm.user._id}
+                  className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 shadow-sm space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-full bg-teal-100 dark:bg-teal-900/50 text-teal-700 dark:text-teal-300 flex items-center justify-center font-bold text-sm">
+                        {tm.user.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <h3 className="font-semibold text-slate-900 dark:text-white">
+                          {tm.user.name}
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Total Calls This Week: <strong>{tm.totals.total}</strong>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {STATUS_OPTIONS.map((s) =>
+                        tm.totals[s] > 0 ? (
+                          <span
+                            key={s}
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-semibold border ${STATUS_STYLES[s]}`}
+                          >
+                            {s}: {tm.totals[s]}
+                          </span>
+                        ) : null
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Daily breakdown */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500">
+                          <th className="py-2 pr-3">Day</th>
+                          <th className="py-2 px-2">Total</th>
+                          {STATUS_OPTIONS.map((s) => (
+                            <th key={s} className="py-2 px-2">
+                              {s}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/60">
+                        {report.days.map((day) => {
+                          const dCounts = tm.daily[day] || { total: 0 };
+                          return (
+                            <tr key={day}>
+                              <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-300">
+                                {day}
+                              </td>
+                              <td className="py-2 px-2 font-semibold">{dCounts.total || 0}</td>
+                              {STATUS_OPTIONS.map((s) => (
+                                <td key={s} className="py-2 px-2 text-slate-600 dark:text-slate-400">
+                                  {dCounts[s] || 0}
+                                </td>
+                              ))}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

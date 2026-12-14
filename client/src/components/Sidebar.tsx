@@ -23,6 +23,7 @@ import {
   Download,
   BookOpen,
   Briefcase,
+  Phone,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useSidebar } from '@/context/SidebarContext';
@@ -35,6 +36,7 @@ const navItems = [
   { name: 'Operations', href: '/operations', icon: Briefcase },
   { name: 'Clients', href: '/clients', icon: Building2 },
   { name: 'Client Outreach', href: '/approaches', icon: Compass },
+  { name: 'Phone Outreach', href: '/phone-outreach', icon: Phone },
   { name: 'Team', href: '/team', icon: Users },
   { name: 'Time Tracking', href: '/time', icon: Clock },
   { name: 'Weekly Report', href: '/reports/weekly', icon: FileText },
