@@ -19,6 +19,7 @@ import {
   List,
   User as UserIcon,
   X,
+  Pencil,
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 
@@ -98,6 +99,23 @@ export default function PhoneOutreachPage() {
   const [addingNumberToId, setAddingNumberToId] = useState<string | null>(null);
   const [extraNumberInput, setExtraNumberInput] = useState('');
   const [extraNumberError, setExtraNumberError] = useState('');
+
+  // Delete confirmation modal state
+  const [deleteTarget, setDeleteTarget] = useState<PhoneOutreachItem | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Edit modal state
+  const [editingItem, setEditingItem] = useState<PhoneOutreachItem | null>(null);
+  const [editBusinessName, setEditBusinessName] = useState('');
+  const [editPhoneNumbers, setEditPhoneNumbers] = useState<string[]>([]);
+  const [editPhoneInput, setEditPhoneInput] = useState('');
+  const [editPhoneError, setEditPhoneError] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [editNiche, setEditNiche] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [editStatus, setEditStatus] = useState<OutreachStatus>('Pending');
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
 
   // Weekly report state
   const [weekStart, setWeekStart] = useState<string>(() => {
@@ -285,13 +303,101 @@ export default function PhoneOutreachPage() {
     }
   };
 
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this phone outreach record?')) return;
+  const confirmDelete = async () => {
+    if (!deleteTarget) return;
     try {
-      await apiFetch(`/phone-outreach/${id}`, { method: 'DELETE' });
-      setItems((prev) => prev.filter((item) => item._id !== id));
+      setDeleting(true);
+      await apiFetch(`/phone-outreach/${deleteTarget._id}`, { method: 'DELETE' });
+      setItems((prev) => prev.filter((item) => item._id !== deleteTarget._id));
+      setDeleteTarget(null);
     } catch (err) {
       console.error('Failed to delete:', err);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const openEditModal = (item: PhoneOutreachItem) => {
+    setEditingItem(item);
+    setEditBusinessName(item.businessName);
+    setEditPhoneNumbers([...item.phoneNumbers]);
+    setEditPhoneInput('');
+    setEditPhoneError('');
+    setEditLocation(item.location || '');
+    setEditNiche(item.niche || '');
+    setEditNote(item.note || '');
+    setEditStatus(item.status);
+    setEditError('');
+  };
+
+  const handleAddEditPhoneNumber = async () => {
+    if (!editingItem) return;
+    setEditPhoneError('');
+    const normalized = normalizePhone(editPhoneInput);
+    if (normalized.length < 5) {
+      setEditPhoneError('Enter a valid local phone number (at least 5 digits).');
+      return;
+    }
+    if (editPhoneNumbers.includes(normalized)) {
+      setEditPhoneError('This number is already in the list.');
+      return;
+    }
+    try {
+      const res = await apiFetch<{ phoneMatch: PhoneOutreachItem | null }>(
+        `/phone-outreach/check?phone=${encodeURIComponent(normalized)}&excludeId=${editingItem._id}`
+      );
+      if (res.phoneMatch) {
+        setEditPhoneError(`Already registered under "${res.phoneMatch.businessName}".`);
+        return;
+      }
+      setEditPhoneNumbers((prev) => [...prev, normalized]);
+      setEditPhoneInput('');
+    } catch (err: any) {
+      setEditPhoneError(err.message || 'Failed to verify phone number');
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingItem) return;
+    setEditError('');
+
+    let finalNumbers = [...editPhoneNumbers];
+    if (editPhoneInput.trim()) {
+      const normalized = normalizePhone(editPhoneInput);
+      if (normalized.length >= 5 && !finalNumbers.includes(normalized)) {
+        finalNumbers.push(normalized);
+      }
+    }
+
+    if (!editBusinessName.trim()) {
+      setEditError('Business name is required.');
+      return;
+    }
+    if (finalNumbers.length === 0) {
+      setEditError('At least one phone number is required.');
+      return;
+    }
+
+    try {
+      setEditSaving(true);
+      const updated = await apiFetch<PhoneOutreachItem>(`/phone-outreach/${editingItem._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          businessName: editBusinessName.trim(),
+          phoneNumbers: finalNumbers,
+          location: editLocation.trim(),
+          niche: editNiche.trim(),
+          note: editNote.trim(),
+          status: editStatus,
+        }),
+      });
+      setItems((prev) => prev.map((item) => (item._id === editingItem._id ? updated : item)));
+      setEditingItem(null);
+    } catch (err: any) {
+      setEditError(err.message || 'Failed to update record');
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -701,13 +807,22 @@ export default function PhoneOutreachPage() {
                           </div>
                         </td>
                         <td className="py-3 px-4 align-top text-right">
-                          <button
-                            onClick={() => handleDelete(item._id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                            title="Delete record"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              onClick={() => openEditModal(item)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-950/40"
+                              title="Edit record"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => setDeleteTarget(item)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                              title="Delete record"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -824,6 +939,215 @@ export default function PhoneOutreachPage() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                  Delete Phone Outreach Record
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  Are you sure you want to delete <strong>{deleteTarget.businessName}</strong>? This action cannot be undone.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-sm font-medium"
+              >
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Record Modal */}
+      {editingItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSaveEdit}
+            className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl space-y-4 my-8"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-white">
+                Edit Company Details
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-sm flex items-center gap-2">
+                <XCircle className="w-4 h-4 shrink-0" />
+                {editError}
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Business Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={editBusinessName}
+                  onChange={(e) => setEditBusinessName(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Status
+                </label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as OutreachStatus)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                >
+                  {STATUS_OPTIONS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Phone Numbers (Local) <span className="text-rose-500">*</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={editPhoneInput}
+                    onChange={(e) => {
+                      setEditPhoneInput(e.target.value);
+                      setEditPhoneError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddEditPhoneNumber();
+                      }
+                    }}
+                    placeholder="Add another local number..."
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddEditPhoneNumber}
+                    className="px-4 py-2 rounded-lg bg-slate-900 dark:bg-slate-700 hover:bg-slate-800 text-white text-sm font-medium inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Add
+                  </button>
+                </div>
+                {editPhoneError && (
+                  <p className="mt-1.5 text-xs text-rose-600 dark:text-rose-400">{editPhoneError}</p>
+                )}
+                {editPhoneNumbers.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-2">
+                    {editPhoneNumbers.map((num) => (
+                      <span
+                        key={num}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 text-xs font-medium"
+                      >
+                        {num}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditPhoneNumbers((prev) => prev.filter((n) => n !== num))
+                          }
+                          className="hover:text-rose-600"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Location <span className="text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={editLocation}
+                  onChange={(e) => setEditLocation(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Niche / Category <span className="text-slate-400">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={editNiche}
+                  onChange={(e) => setEditNiche(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Note <span className="text-slate-400">(optional)</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={editNote}
+                  onChange={(e) => setEditNote(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={editSaving}
+                className="px-5 py-2 rounded-lg bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-sm font-medium"
+              >
+                {editSaving ? 'Saving...' : 'Save Changes'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>
